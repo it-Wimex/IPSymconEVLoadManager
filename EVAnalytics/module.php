@@ -264,6 +264,7 @@ class EVAnalytics extends IPSModule
                 $label = $sa['name'] . ' · ' . $p['name'];
                 $identL = $this->Ident($pid) . '_L';
                 $newL = @IPS_GetObjectIDByIdent($identL, $cat) === false;
+                $newE = @IPS_GetObjectIDByIdent($this->Ident($pid) . '_E', $cat) === false;
                 $pt = [
                     'id' => $pid, 'name' => (string) $p['name'],
                     'varE' => $this->EnsureVar($cat, $this->Ident($pid) . '_E', 2, $label . ' · Zähler (geprüft)', 'EVAW.kWh', 1, $pos++),
@@ -272,6 +273,12 @@ class EVAnalytics extends IPSModule
                     'varL' => $this->EnsureVar($cat, $identL, 0, $label . ' · Lädt aktiv', '~Switch', 0, $pos++)
                 ] + (isset($oldPoints[$pid]['histFrom']) ? ['histFrom' => (int) $oldPoints[$pid]['histFrom']] : []);
                 // Ladepunkt mit Daten aus der Zeit vor "Lädt aktiv": beim Aufräumen einmalig nachrechnen (FillDerived)
+                if ($newE) {
+                    // neuer Zähler: der erste Wert wäre als Sprung von 0 gezählt; nach dem ersten Wert einmal neu aggregieren
+                    $todo = $this->ReadJson('Reagg');
+                    $todo[(string) $pt['varE']] = -time();
+                    $this->WriteJson('Reagg', $todo);
+                }
                 if ($newL && isset($oldPoints[$pid])) {
                     $pt['lFill'] = time();
                 } elseif (isset($oldPoints[$pid]['lFill'])) {
@@ -396,8 +403,15 @@ class EVAnalytics extends IPSModule
                 continue;
             }
             // erst aggregieren, wenn 2 Minuten nichts mehr nachkam (Nachholen läuft in Paketen),
-            // und höchstens zwei Variablen je Minute, weil die Neuaggregation im Hintergrund läuft
-            if (time() - (int) $since >= 120 && $started < 2) {
+            // und höchstens zwei Variablen je Minute, weil die Neuaggregation im Hintergrund läuft.
+            // Negativ = neuer Zähler: erst, wenn sein erster Wert im Archiv steht
+            $first = (int) $since < 0;
+            $last = $first ? @AC_GetLoggedValues($ac, (int) $var, 0, time(), 1) : [];
+            if ($first && (!is_array($last) || !$last || (float) $last[0]['Value'] == 0.0)) {
+                $keep[$var] = $since;
+                continue;
+            }
+            if (time() - abs((int) $since) >= 120 && $started < 2) {
                 AC_ReAggregateVariable($ac, (int) $var);
                 $started++;
             } else {

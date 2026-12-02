@@ -381,7 +381,7 @@ class EVDataCollector extends IPSModule
     /** An die Auswertung auf demselben Symcon (EVAW_Ingest) oder per HTTP an den WebHook der Zentrale */
     private function Send(array $payload): ?array
     {
-        $url = trim($this->ReadPropertyString('TargetUrl'));
+        $url = self::IngestUrl($this->ReadPropertyString('TargetUrl'));
         if ($url !== '') {
             // Schlüssel zusätzlich im Rumpf: falls ein Proxy oder der Webserver eigene Köpfe nicht durchreicht
             $res = $this->Post($url, json_encode($payload + ['key' => $this->ReadPropertyString('TargetKey')]));
@@ -402,6 +402,26 @@ class EVDataCollector extends IPSModule
     }
 
     /**
+     * Adresse des WebHooks: Fehlt der Pfad (nur Connect-Adresse oder http://IP:3777), wird
+     * /hook/evauswertung/ingest angehängt, bei /hook/evauswertung nur /ingest.
+     */
+    public static function IngestUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '' || !preg_match('#^(https?://[^/?\#]+)(/[^?\#]*)?#i', $url, $m)) {
+            return $url;
+        }
+        $path = rtrim($m[2] ?? '', '/');
+        if ($path === '') {
+            return $m[1] . '/hook/evauswertung/ingest';
+        }
+        if (strtolower($path) === '/hook/evauswertung') {
+            return $m[1] . $path . '/ingest';
+        }
+        return $url;
+    }
+
+    /**
      * POST an den WebHook der Zentrale. Über den http-Stream statt cURL, damit es im Symcon und im
      * EV Standort-Agent (reines PHP) gleich läuft. Der Schlüssel steht im Kopf, nie in der URL.
      * Rückgabe: Antwort als Array, bei Fehlern ['error' => Text]
@@ -409,7 +429,7 @@ class EVDataCollector extends IPSModule
     private function Post(string $url, string $body): array
     {
         $ctx = stream_context_create(['http' => [
-            'method' => 'POST', 'timeout' => 20, 'ignore_errors' => true,
+            'method' => 'POST', 'timeout' => 20, 'ignore_errors' => true, 'follow_location' => 0,
             'header' => "Content-Type: application/json\r\nX-EV-Key: " . $this->ReadPropertyString('TargetKey') . "\r\n",
             'content' => $body
         ]]);
@@ -417,6 +437,17 @@ class EVDataCollector extends IPSModule
         if ($raw === false) {
             $err = error_get_last();
             return ['error' => 'Zentrale nicht erreichbar' . ($err ? ' (' . $err['message'] . ')' : '')];
+        }
+        // Weiterleitung (z. B. http → https) nicht folgen: dabei würde aus dem POST ein GET ohne Inhalt
+        $head = isset($http_response_header) && is_array($http_response_header) ? $http_response_header : [];
+        if ($head && preg_match('#^HTTP/\S+\s+3\d\d#', (string) $head[0])) {
+            $to = '';
+            foreach ($head as $h) {
+                if (stripos($h, 'Location:') === 0) {
+                    $to = trim(substr($h, 9));
+                }
+            }
+            return ['error' => 'Weiterleitung' . ($to !== '' ? ' auf ' . $to : '') . ', bitte diese Adresse eintragen (meist https statt http)'];
         }
         // Der WebHook antwortet auch bei Ablehnung (403) mit JSON und "error"; alles andere ist kein WebHook der Auswertung
         $res = json_decode($raw, true);

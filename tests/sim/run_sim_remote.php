@@ -110,9 +110,13 @@ IPS_SetProperty($evlm, 'ChargePoints', json_encode([['Name' => 'links', 'Group' 
     'CurL1' => $cur[0], 'CurL2' => $cur[1], 'CurL3' => $cur[2], 'SetVar' => 0, 'EnergyVar' => $meter, 'Prio' => false]]));
 
 $props = ['SiteCode' => 'BDF', 'SiteName' => 'Baasdorf', 'Source' => 'evlm', 'EVLMInstance' => $evlm, 'SampleInterval' => 30,
-    'TargetUrl' => 'http://zentrale/hook/evauswertung/ingest', 'TargetKey' => 'zu-kurz'];
+    'TargetUrl' => 'http://zentrale', 'TargetKey' => 'zu-kurz'];   // nur die Adresse, der Pfad wird ergänzt
 $ds = createInstance('{2BA54478-7D6D-155B-129D-20033B7D3C81}', 'Sim\EVDataCollector', 'EV Datensammler BDF', 0, $props);
 $mD = S()['mods'][$ds];
+check('Adresse: Pfad wird ergänzt', [EVDataCollector::IngestUrl('https://abc.ipmagic.de'), EVDataCollector::IngestUrl('https://abc.ipmagic.de/'),
+    EVDataCollector::IngestUrl('http://10.0.0.5:3777/hook/evauswertung'), EVDataCollector::IngestUrl(' https://abc.ipmagic.de/hook/evauswertung/ingest '), EVDataCollector::IngestUrl('')],
+    ['https://abc.ipmagic.de/hook/evauswertung/ingest', 'https://abc.ipmagic.de/hook/evauswertung/ingest', 'http://10.0.0.5:3777/hook/evauswertung/ingest',
+    'https://abc.ipmagic.de/hook/evauswertung/ingest', '']);
 check('Schlüssel unter 16 Zeichen: Status 206', S()['status'][$ds], 206);
 IPS_SetProperty($ds, 'TargetKey', 'falscher-schluessel-0000');
 IPS_ApplyChanges($ds);
@@ -185,6 +189,7 @@ check('Zähler: erster Wert aus der Zeit mit falschem Schlüssel', $logged[0]['T
 check('Zähler: Energie 3 h × 11,04 kW', end($logged)['Value'] - $logged[0]['Value'], 3 * 11.04, 0.25);
 $live = json_decode(S()['attr'][$evaw]['Live'], true)['BDF'];
 check('Live-Stand per WebHook', $live['points'][0]['mode'], 'bereit');
+check('Neuer Zähler nach dem ersten Wert neu aggregiert, nichts mehr offen', json_decode(S()['attr'][$evaw]['Reagg'], true), []);
 check('Auswertung meldet Lieferung als angenommen', strpos(S()['attr'][$ds]['LastResult'], 'geliefert') !== false, true);
 
 echo ($fail ? "$fail von $count Prüfungen fehlgeschlagen\n" : "Alle $count Prüfungen der WebHook-Simulation bestanden\n");
