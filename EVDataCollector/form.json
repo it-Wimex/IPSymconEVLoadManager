@@ -17,6 +17,14 @@
         { "type": "NumberSpinner", "name": "BudgetKw", "caption": "Budget, falls der ChargePilot keine Sicherungsgrenze liefert (0 = aus dem ChargePilot)", "digits": 1, "suffix": " kW" },
         { "type": "SelectInstance", "name": "Target", "caption": "EV Auswertung, an die geliefert wird", "validModules": ["{FD2A745A-12F8-1A48-40AD-D84F70819EFF}"] },
         {
+            "type": "ExpansionPanel", "caption": "Lieferung an einen zentralen Symcon", "expanded": false,
+            "items": [
+                { "type": "Label", "caption": "Steht hier eine Adresse, geht die Lieferung per HTTP an die EV Auswertung der Zentrale und die Auswahl oben wird nicht gebraucht." },
+                { "type": "ValidationTextBox", "name": "TargetUrl", "caption": "Adresse (z. B. https://<Connect-Adresse>/hook/evauswertung/ingest)" },
+                { "type": "PasswordTextBox", "name": "TargetKey", "caption": "Schlüssel des Standorts (aus der EV Auswertung, mind. 16 Zeichen)" }
+            ]
+        },
+        {
             "type": "ExpansionPanel", "caption": "Feineinstellung", "expanded": false,
             "items": [
                 { "type": "NumberSpinner", "name": "SampleInterval", "caption": "Messtakt", "suffix": " s", "minimum": 2 },
@@ -48,6 +56,7 @@
         { "code": 202, "icon": "error", "caption": "EVLM-Instanz fehlt" },
         { "code": 203, "icon": "error", "caption": "EV Auswertung fehlt" },
         { "code": 204, "icon": "inactive", "caption": "ChargePilot: Ordner einlesen und Zuordnung übernehmen" },
-        { "code": 205, "icon": "error", "caption": "ChargePilot meldet eine andere Anzahl Ladepunkte, Aufzeichnung angehalten" }
+        { "code": 205, "icon": "error", "caption": "ChargePilot meldet eine andere Anzahl Ladepunkte, Aufzeichnung angehalten" },
+        { "code": 206, "icon": "error", "caption": "Adresse der Zentrale ungültig oder Schlüssel kürzer als 16 Zeichen" }
     ]
 }

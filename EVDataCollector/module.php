@@ -9,7 +9,8 @@ require_once __DIR__ . '/lib/EVMinute.php';
  * ---------------------------------
  * Liest die Ladepunkte eines Standorts (EVLM-Instanz oder ChargePilot-Ordner mit ModBus-Geraeten),
  * fuehrt je Ladepunkt einen geprueften Zaehler, bildet Minuten-Datensaetze und schickt sie zusammen
- * mit dem Live-Stand an die EV Auswertung. Etappe 1: Auswertung auf demselben Symcon (EVAW_Ingest).
+ * mit dem Live-Stand an die EV Auswertung: auf demselben Symcon (EVAW_Ingest) oder per HTTPS an den
+ * WebHook /hook/evauswertung/ingest eines zentralen Symcon (Etappe 2, auch aus dem EV Standort-Agent).
  */
 class EVDataCollector extends IPSModule
 {
@@ -33,6 +34,8 @@ class EVDataCollector extends IPSModule
         $this->RegisterPropertyFloat('BudgetKw', 0.0);
         $this->RegisterPropertyFloat('MaxKw', 22.0);
         $this->RegisterPropertyInteger('Target', 0);
+        $this->RegisterPropertyString('TargetUrl', '');    // gesetzt = Lieferung per HTTP an die Zentrale statt an Target
+        $this->RegisterPropertyString('TargetKey', '');
         $this->RegisterPropertyInteger('SampleInterval', 5);
         $this->RegisterPropertyInteger('LiveInterval', 20);
         $this->RegisterPropertyInteger('OfflineAfter', 120);
@@ -68,9 +71,16 @@ class EVDataCollector extends IPSModule
         if (!preg_match('/^[A-Z0-9]{2,8}$/', $this->ReadPropertyString('SiteCode'))) {
             return 201;
         }
-        $target = $this->ReadPropertyInteger('Target');
-        if (!$target || !IPS_InstanceExists($target) || IPS_GetInstance($target)['ModuleInfo']['ModuleID'] !== self::EVAW_GUID) {
-            return 203;
+        $url = trim($this->ReadPropertyString('TargetUrl'));
+        if ($url !== '') {
+            if (!preg_match('#^https?://#i', $url) || strlen($this->ReadPropertyString('TargetKey')) < 16) {
+                return 206;
+            }
+        } else {
+            $target = $this->ReadPropertyInteger('Target');
+            if (!$target || !IPS_InstanceExists($target) || IPS_GetInstance($target)['ModuleInfo']['ModuleID'] !== self::EVAW_GUID) {
+                return 203;
+            }
         }
         if ($this->ReadPropertyString('Source') === 'chargepilot') {
             $map = $this->ReadJson('CPMap');
@@ -368,20 +378,51 @@ class EVDataCollector extends IPSModule
         return true;
     }
 
-    /** Etappe 1: Auswertung auf demselben Symcon */
+    /** An die Auswertung auf demselben Symcon (EVAW_Ingest) oder per HTTP an den WebHook der Zentrale */
     private function Send(array $payload): ?array
     {
-        $target = $this->ReadPropertyInteger('Target');
-        if (!$target || !IPS_InstanceExists($target) || !function_exists('EVAW_Ingest')) {
-            $this->WriteAttributeString('LastResult', date('d.m. H:i:s') . ': Auswertung nicht gefunden');
-            return null;
+        $url = trim($this->ReadPropertyString('TargetUrl'));
+        if ($url !== '') {
+            // Schlüssel zusätzlich im Rumpf: falls ein Proxy oder der Webserver eigene Köpfe nicht durchreicht
+            $res = $this->Post($url, json_encode($payload + ['key' => $this->ReadPropertyString('TargetKey')]));
+        } else {
+            $target = $this->ReadPropertyInteger('Target');
+            if (!$target || !IPS_InstanceExists($target) || !function_exists('EVAW_Ingest')) {
+                $this->WriteAttributeString('LastResult', date('d.m. H:i:s') . ': Auswertung nicht gefunden');
+                return null;
+            }
+            $res = json_decode((string) EVAW_Ingest($target, json_encode($payload)), true);
         }
-        $res = json_decode((string) EVAW_Ingest($target, json_encode($payload)), true);
         if (!is_array($res) || isset($res['error'])) {
             $this->WriteAttributeString('LastResult', date('d.m. H:i:s') . ': ' . ($res['error'] ?? 'keine Antwort'));
             return null;
         }
         $this->WriteAttributeString('LastResult', date('d.m. H:i:s') . ': geliefert, bestätigt bis ' . (int) $res['ack']);
+        return $res;
+    }
+
+    /**
+     * POST an den WebHook der Zentrale. Über den http-Stream statt cURL, damit es im Symcon und im
+     * EV Standort-Agent (reines PHP) gleich läuft. Der Schlüssel steht im Kopf, nie in der URL.
+     * Rückgabe: Antwort als Array, bei Fehlern ['error' => Text]
+     */
+    private function Post(string $url, string $body): array
+    {
+        $ctx = stream_context_create(['http' => [
+            'method' => 'POST', 'timeout' => 20, 'ignore_errors' => true,
+            'header' => "Content-Type: application/json\r\nX-EV-Key: " . $this->ReadPropertyString('TargetKey') . "\r\n",
+            'content' => $body
+        ]]);
+        $raw = @file_get_contents($url, false, $ctx);
+        if ($raw === false) {
+            $err = error_get_last();
+            return ['error' => 'Zentrale nicht erreichbar' . ($err ? ' (' . $err['message'] . ')' : '')];
+        }
+        // Der WebHook antwortet auch bei Ablehnung (403) mit JSON und "error"; alles andere ist kein WebHook der Auswertung
+        $res = json_decode($raw, true);
+        if (!is_array($res) || (!isset($res['ack']) && !isset($res['error']))) {
+            return ['error' => 'unerwartete Antwort, Adresse prüfen: ' . substr(trim((string) preg_replace('/[^\x20-\x7E]+/', ' ', strip_tags($raw))), 0, 80)];
+        }
         return $res;
     }
 
