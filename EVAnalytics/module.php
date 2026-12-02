@@ -209,11 +209,57 @@ class EVAnalytics extends IPSModule
             $live = $this->ReadJson('Live');
             $live[$site] = $in['live'] + ['received' => $now];
             $this->WriteJson('Live', $live);
+            $this->PushLive($site);
         }
         $st['seen'] = $now;
         $state[$site] = $st;
         $this->WriteJson('SiteState', $state);
         return json_encode(['ack' => (int) $st['lastSeq'], 'needMeta' => false]);
+    }
+
+    /**
+     * Live-Stand eines Standorts für die Kachel „EV Standort live“: {meta, live, offlineAfter}.
+     * Ohne Standort die Liste der Standorte: {sites: {Kürzel: Name}}. Öffentlich: EVAW_GetLive($id, $Site)
+     */
+    public function GetLive(string $Site)
+    {
+        $sites = $this->ReadJson('Sites');
+        if ($Site === '') {
+            $o = [];
+            foreach ($sites as $code => $s) {
+                $o[(string) $code] = (string) ($s['name'] ?? $code);
+            }
+            return json_encode(['sites' => $o]);
+        }
+        if (!isset($sites[$Site])) {
+            return json_encode(['meta' => null]);
+        }
+        $s = $sites[$Site];
+        $meta = ['name' => $s['name'] ?? $Site, 'sourceLabel' => $s['sourceLabel'] ?? '', 'budgetKw' => $s['budgetKw'] ?? null, 'saeulen' => []];
+        foreach ($s['saeulen'] ?? [] as $sa) {
+            $meta['saeulen'][] = ['id' => $sa['id'], 'name' => $sa['name'], 'limitKw' => $sa['limitKw'] ?? null,
+                'points' => array_map(function ($p) {
+                    return ['id' => $p['id'], 'name' => $p['name']];
+                }, $sa['points'] ?? [])];
+        }
+        return json_encode(['meta' => $meta, 'live' => $this->ReadJson('Live')[$Site] ?? null, 'offlineAfter' => $this->ReadPropertyInteger('OfflineAfter')]);
+    }
+
+    /** Kacheln „EV Standort live“ dieses Standorts neu zeichnen lassen */
+    private function PushLive(string $site)
+    {
+        if (!function_exists('EVSL_Update')) {
+            return;
+        }
+        foreach (IPS_GetInstanceListByModuleID('{E0F71E8C-46D3-4059-92B0-5655D655A920}') as $id) {
+            if ((int) @IPS_GetProperty($id, 'Analytics') === $this->InstanceID && (string) @IPS_GetProperty($id, 'Site') === $site) {
+                try {
+                    EVSL_Update($id);
+                } catch (Throwable $e) {
+                    $this->SendDebug('Live', 'Kachel ' . $id . ': ' . $e->getMessage(), 0);
+                }
+            }
+        }
     }
 
     /** Legt Kategorie und Archiv-Variablen eines Standorts an bzw. ergänzt sie */

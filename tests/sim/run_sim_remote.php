@@ -30,7 +30,7 @@ function loadSim(string $file)
 }
 foreach (['EVDataCollector/lib/EVCounter.php', 'EVDataCollector/lib/EVSource.php', 'EVDataCollector/lib/EVMinute.php',
     'EVAnalytics/lib/EVPeriod.php', 'EVAnalytics/lib/EVStats.php', 'EVAnalytics/lib/EVReport.php', 'EVAnalytics/lib/EVArchiveReader.php', 'EVAnalytics/lib/EVTile.php',
-    'EVAnalytics/module.php', 'EVDataCollector/module.php'] as $f) {
+    'EVAnalytics/module.php', 'EVSiteLive/module.php', 'EVDataCollector/module.php'] as $f) {
     loadSim($root . '/' . $f);
 }
 
@@ -189,6 +189,27 @@ check('Zähler: erster Wert aus der Zeit mit falschem Schlüssel', $logged[0]['T
 check('Zähler: Energie 3 h × 11,04 kW', end($logged)['Value'] - $logged[0]['Value'], 3 * 11.04, 0.25);
 $live = json_decode(S()['attr'][$evaw]['Live'], true)['BDF'];
 check('Live-Stand per WebHook', $live['points'][0]['mode'], 'bereit');
+// ---------------- Kachel „EV Standort live“ in der Zentrale
+$sl = createInstance('{E0F71E8C-46D3-4059-92B0-5655D655A920}', 'Sim\EVSiteLive', 'EV Lastmanagement BDF', 0, ['Analytics' => $evaw, 'Site' => 'BDF']);
+check('Live-Kachel: aktiv', S()['status'][$sl], 102);
+$tile = S()['mods'][$sl]->GetVisualizationTile();
+preg_match('/var state = (\{.*?\}), ageAt/s', $tile, $mm);
+$v = json_decode($mm[1] ?? 'null', true);
+check('Live-Kachel: Startwerte eingesetzt, eine Wallbox mit Status', [$v['ok'] ?? null, $v['site'] ?? null, $v['stations'][0]['sockets'][0]['mode'] ?? null, $v['age'] !== null], [true, 'Baasdorf', 'bereit', true]);
+$before = count(S()['viz'][$sl] ?? []);
+S()['now'] += 30;
+SetValue($st, 'C2');
+foreach ($cur as $c) {
+    SetValue($c, 16.0);
+}
+$mD->Sample();
+$push = S()['viz'][$sl] ?? [];
+$last = json_decode((string) end($push), true);
+check('Live-Kachel: Lieferung stößt die Kachel an, lädt mit 11 kW', [count($push) > $before, $last['stations'][0]['sockets'][0]['mode'] ?? null, round((float) ($last['power'] ?? 0))], [true, 'laden', 11.0]);
+IPS_SetProperty($sl, 'Site', 'XYZ');
+IPS_ApplyChanges($sl);
+check('Live-Kachel: unbekannter Standort', S()['status'][$sl], 201);
+check('Live-Kachel: Standortauswahl aus der Auswertung', array_column(json_decode(S()['mods'][$sl]->GetConfigurationForm(), true)['elements'][2]['options'], 'value'), ['', 'BDF', 'XYZ']);
 check('Neuer Zähler nach dem ersten Wert neu aggregiert, nichts mehr offen', json_decode(S()['attr'][$evaw]['Reagg'], true), []);
 check('Auswertung meldet Lieferung als angenommen', strpos(S()['attr'][$ds]['LastResult'], 'geliefert') !== false, true);
 

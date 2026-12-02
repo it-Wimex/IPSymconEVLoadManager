@@ -1,0 +1,12 @@
+{
+    "id": "{E0F71E8C-46D3-4059-92B0-5655D655A920}",
+    "name": "EVSiteLive",
+    "type": 3,
+    "vendor": "Wimex Group",
+    "aliases": ["EV Standort live"],
+    "url": "",
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "EVSL"
+}

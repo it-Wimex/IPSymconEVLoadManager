@@ -1,0 +1,192 @@
+<style>
+    /* Gleiches Aussehen wie die Kachel des EV Lastmanagements; Hell/Dunkel folgt dem Symcon-Design (--card-color, --content-color). */
+    .sl { --sl-fb-bg: #ffffff; --sl-fb-text: #1f2933; --sl-c-laden: #2F80ED; --sl-c-bereit: #F59E0B; --sl-c-frei: #22C55E; --sl-c-fehler: #EF4444; }
+    @media (prefers-color-scheme: dark) { .sl { --sl-fb-bg: #2b2d31; --sl-fb-text: #f1f3f5; } }
+    .sl {
+        --sl-bg: var(--card-color, var(--sl-fb-bg)); --sl-text: var(--content-color, var(--sl-fb-text));
+        --sl-muted: #6b7280; --sl-surface: #f8fafc; --sl-line: #eef1f5; --sl-track: #eef1f5; --sl-device: #ffffff; --sl-device-line: #d1d5db;
+        --sl-badge-bg: #e7edfb; --sl-badge-text: #1d4ed8;
+        --sl-laden: var(--sl-c-laden); --sl-bereit: var(--sl-c-bereit); --sl-frei: var(--sl-c-frei); --sl-fehler: var(--sl-c-fehler); --sl-off: #9ca3af;
+    }
+    .sl[data-theme="dark"] { --sl-muted: #a1a7b0; --sl-surface: #3b3d42; --sl-line: #4a4d53; --sl-track: #4a4d53; --sl-device: #e6e8eb; --sl-device-line: #6b7079; --sl-badge-bg: #25406b; --sl-badge-text: #bcd3fa; --sl-laden: #5b9bf0; --sl-fehler: #f87171; --sl-off: #7b8089; }
+    @supports (color: color-mix(in srgb, red, blue)) {
+        .sl {
+            --sl-muted: color-mix(in srgb, var(--sl-text) 62%, var(--sl-bg));
+            --sl-surface: color-mix(in srgb, var(--sl-text) 5%, var(--sl-bg));
+            --sl-line: color-mix(in srgb, var(--sl-text) 10%, var(--sl-bg));
+            --sl-track: color-mix(in srgb, var(--sl-text) 10%, var(--sl-bg));
+            --sl-device: color-mix(in srgb, #ffffff 92%, var(--sl-bg));
+            --sl-device-line: color-mix(in srgb, var(--sl-text) 22%, var(--sl-bg));
+            --sl-badge-bg: color-mix(in srgb, var(--sl-c-laden) 18%, var(--sl-bg));
+            --sl-badge-text: color-mix(in srgb, var(--sl-c-laden) 55%, var(--sl-text));
+            --sl-laden: color-mix(in srgb, var(--sl-c-laden) 82%, var(--sl-text));
+            --sl-bereit: color-mix(in srgb, var(--sl-c-bereit) 88%, var(--sl-text));
+            --sl-frei: color-mix(in srgb, var(--sl-c-frei) 85%, var(--sl-text));
+            --sl-fehler: color-mix(in srgb, var(--sl-c-fehler) 85%, var(--sl-text));
+            --sl-off: color-mix(in srgb, var(--sl-text) 40%, var(--sl-bg));
+        }
+    }
+    .sl { font-family: Arial, Helvetica, sans-serif; background: transparent; color: var(--sl-text); padding: 4px; }
+    .sl .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .sl .big { font-size: 26px; font-weight: 700; line-height: 1; }
+    .sl .sub { font-size: 12px; color: var(--sl-muted); margin-top: 3px; }
+    .sl .conn { font-size: 11px; color: var(--sl-muted); text-align: right; white-space: nowrap; }
+    .sl .conn i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sl-frei); margin-right: 5px; vertical-align: 0; }
+    .sl.stale .conn { color: var(--sl-fehler); font-weight: 700; }
+    .sl.stale .conn i { background: var(--sl-fehler); }
+    .sl.stale #s_body { opacity: .5; }
+    .sl .track { position: relative; height: 12px; border-radius: 6px; background: var(--sl-track); overflow: hidden; margin-top: 12px; }
+    .sl .trackfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--sl-laden); transition: width .4s; }
+    .sl .tracklbl { font-size: 11px; color: var(--sl-muted); margin-top: 5px; }
+    .sl #s_stations { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+    .sl .stn { display: flex; gap: 14px; align-items: flex-start; background: var(--sl-surface); border: 1px solid var(--sl-line); border-radius: 12px; padding: 12px; flex: 1 1 320px; min-width: 280px; }
+    .sl .stninfo { flex: 1; min-width: 0; }
+    .sl .stnname { font-size: 14px; font-weight: 700; }
+    .sl .stnmeta { font-size: 11px; color: var(--sl-muted); margin-top: 1px; }
+    .sl .sk { margin-top: 10px; }
+    .sl .sktop { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .sl .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .sl .skn { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sl .skmain { font-size: 13px; white-space: nowrap; }
+    .sl .pbadge { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--sl-badge-bg); color: var(--sl-badge-text); margin-left: 5px; font-weight: 700; }
+    .sl .skbar { position: relative; height: 7px; border-radius: 4px; background: var(--sl-track); margin: 5px 0 2px; overflow: hidden; }
+    .sl .skfill { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; opacity: .9; border-radius: 4px; transition: width .4s; }
+    .sl .skset { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--sl-text); }
+    .sl .sksub { font-size: 11px; color: var(--sl-muted); }
+    .sl .dv-body { fill: var(--sl-device); stroke: var(--sl-device-line); }
+    .sl .msg { font-size: 13px; color: var(--sl-muted); padding: 10px 0; }
+</style>
+<div class="sl" id="sl">
+    <div class="hd">
+        <div>
+            <div class="big" id="s_power">- kW</div>
+            <div class="sub" id="s_state"></div>
+        </div>
+        <div class="conn" id="s_conn"></div>
+    </div>
+    <div id="s_body">
+        <div class="track" id="s_track"><div class="trackfill" id="s_fill" style="width:0%"></div></div>
+        <div class="tracklbl" id="s_lbl"></div>
+        <div id="s_stations"></div>
+    </div>
+</div>
+<script>
+    (function () {
+        var state = %%INITIAL%%, ageAt = Date.now();
+        var root = document.getElementById('sl');
+        var COL = { laden: 'var(--sl-laden)', bereit: 'var(--sl-bereit)', frei: 'var(--sl-frei)', fehler: 'var(--sl-fehler)', offline: 'var(--sl-off)' };
+        var LBL = { laden: 'lädt', bereit: 'bereit', frei: 'frei', fehler: 'Fehler', offline: 'keine Daten' };
+        var NF1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        var NF0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+        function $(id) { return document.getElementById(id); }
+        function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+        function mode(m) { return COL[m] ? m : 'frei'; }
+        function icon(cx, cy, m) {
+            if (m === 'laden') return '<path d="M' + (cx + 2) + ',' + (cy - 9) + ' L' + (cx - 6) + ',' + (cy + 1) + ' L' + (cx - 1) + ',' + (cy + 1) + ' L' + (cx - 2) + ',' + (cy + 9) + ' L' + (cx + 6) + ',' + (cy - 2) + ' L' + (cx + 1) + ',' + (cy - 2) + ' Z" fill="#fff"/>';
+            if (m === 'fehler') return '<rect x="' + (cx - 1.6) + '" y="' + (cy - 9) + '" width="3.2" height="10" rx="1.6" fill="#fff"/><circle cx="' + cx + '" cy="' + (cy + 6) + '" r="1.9" fill="#fff"/>';
+            if (m === 'bereit') return '<rect x="' + (cx - 4.5) + '" y="' + (cy - 6) + '" width="3.2" height="12" rx="1.4" fill="#fff"/><rect x="' + (cx + 1.3) + '" y="' + (cy - 6) + '" width="3.2" height="12" rx="1.4" fill="#fff"/>';
+            if (m === 'offline') return '<path d="M' + (cx - 5) + ',' + (cy - 5) + ' L' + (cx + 5) + ',' + (cy + 5) + ' M' + (cx + 5) + ',' + (cy - 5) + ' L' + (cx - 5) + ',' + (cy + 5) + '" stroke="#fff" stroke-width="3" stroke-linecap="round"/>';
+            return '<path d="M' + (cx - 6) + ',' + cy + ' L' + (cx - 1) + ',' + (cy + 5) + ' L' + (cx + 7) + ',' + (cy - 6) + '" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+        function socketCap(cx, cy, r, m) {
+            var c = COL[m], ring = r + 4, circ = (2 * Math.PI * ring).toFixed(1), ringSvg;
+            if (m === 'laden') {
+                var dash = (2 * Math.PI * ring * 0.33).toFixed(1);
+                ringSvg = '<circle cx="' + cx + '" cy="' + cy + '" r="' + ring + '" fill="none" style="stroke:' + c + '" stroke-width="4" opacity="0.22"/>' +
+                    '<circle cx="' + cx + '" cy="' + cy + '" r="' + ring + '" fill="none" style="stroke:' + c + '" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + circ + '">' +
+                    '<animateTransform attributeName="transform" type="rotate" from="0 ' + cx + ' ' + cy + '" to="360 ' + cx + ' ' + cy + '" dur="2s" repeatCount="indefinite"/></circle>';
+            } else ringSvg = '<circle cx="' + cx + '" cy="' + cy + '" r="' + ring + '" fill="none" style="stroke:' + c + '" stroke-width="4"/>';
+            return '<rect x="' + (cx - 9) + '" y="' + (cy - r - 9) + '" width="18" height="9" rx="3" fill="#3a3f45"/>' + ringSvg +
+                '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#40454c" stroke="#2c3037" stroke-width="1.5"/>' + icon(cx, cy, m);
+        }
+        // neutrale Wallbox (Hersteller am Standort unbekannt): Gehäuse, Anzeige, ein oder zwei Steckdosen
+        function device(st) {
+            var sk = (st.sockets || []).slice(0, 2), xs = sk.length >= 2 ? [73, 127] : [100], caps = '';
+            sk.forEach(function (s, i) { caps += socketCap(xs[i], 228, 22, mode(s.mode)); });
+            var body = '<path class="dv-body" d="M64,12 L136,12 Q150,12 156,22 L164,40 Q168,48 168,58 L168,272 Q168,308 132,308 L68,308 Q32,308 32,272 L32,58 Q32,48 36,40 L44,22 Q50,12 64,12 Z" stroke-width="2.5"/>';
+            var disp = '<rect x="58" y="70" width="84" height="54" rx="7" fill="#14171b"/><rect x="61" y="73" width="78" height="48" rx="5" fill="#1b2026"/>' +
+                '<text x="100" y="103" text-anchor="middle" fill="#eaf6fd" font-family="Arial" font-size="15" font-weight="bold">' + NF1.format(st.power || 0) + '</text>' +
+                '<text x="100" y="114" text-anchor="middle" fill="#6fa8c9" font-family="Arial" font-size="7" letter-spacing="1">kW</text>';
+            return '<svg viewBox="0 0 200 320" width="78" height="125" style="flex:none">' + body + disp + caps + '</svg>';
+        }
+        function theme() {
+            if (window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red, blue)')) { root.removeAttribute('data-theme'); return; }
+            var m = getComputedStyle(root).color.match(/[\d.]+/g);
+            if (!m || m.length < 3) return;
+            root.setAttribute('data-theme', (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 > 0.5 ? 'dark' : 'light');
+        }
+        function ago(s) { return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' Tagen'; }
+        // Verbindung: Alter des letzten Live-Stands läuft in der Kachel weiter
+        function conn() {
+            var v = state;
+            if (!v || !v.ok) return;
+            if (v.age == null) { root.classList.add('stale'); $('s_conn').innerHTML = '<i></i>noch keine Daten'; return; }
+            var age = v.age + Math.round((Date.now() - ageAt) / 1000), stale = age > Math.max(60, v.offlineAfter || 60);
+            root.classList.toggle('stale', stale);
+            $('s_conn').innerHTML = '<i></i>' + (stale ? 'keine Verbindung seit ' + ago(age) : 'live · vor ' + ago(age));
+        }
+        function render(v) {
+            if (!v || typeof v !== 'object' || v.ok === undefined) return;
+            state = v; ageAt = Date.now();
+            theme();
+            if (!v.ok) {
+                $('s_power').textContent = '- kW'; $('s_state').textContent = ''; $('s_conn').textContent = '';
+                $('s_track').style.display = 'none'; $('s_lbl').textContent = '';
+                $('s_stations').innerHTML = '<div class="msg">' + esc(v.msg || '') + '</div>';
+                return;
+            }
+            $('s_power').textContent = (v.power != null ? NF1.format(v.power) : '-') + ' kW';
+            $('s_state').textContent = v.site + (v.active === false ? ' · Lastmanagement aus' : v.active ? ' · Lastmanagement aktiv' : '');
+            var tr = $('s_track'), pct = 0, lbl = '';
+            if (v.budgetA > 0 && v.usedA != null) {
+                pct = Math.min(100, Math.round(v.usedA / v.budgetA * 100));
+                lbl = NF0.format(v.usedA) + ' A / ' + NF0.format(v.budgetA) + ' A (' + pct + ' %) · frei ' + NF0.format(Math.max(0, v.budgetA - v.usedA)) + ' A';
+            } else if (v.budgetKw > 0 && v.power != null) {
+                pct = Math.min(100, Math.round(v.power / v.budgetKw * 100));
+                lbl = NF1.format(v.power) + ' kW / ' + NF1.format(v.budgetKw) + ' kW (' + pct + ' %)';
+            }
+            tr.style.display = lbl ? '' : 'none';
+            $('s_fill').style.width = pct + '%';
+            $('s_lbl').textContent = lbl;
+            var wrap = $('s_stations');
+            wrap.innerHTML = '';
+            (v.stations || []).forEach(function (st) {
+                var socks = '';
+                (st.sockets || []).forEach(function (s) {
+                    var m = mode(s.mode), c = COL[m];
+                    var main = m === 'laden' ? '<b style="color:' + c + '">' + NF1.format(s.power || 0) + ' kW</b>' : '<span style="color:' + c + '">' + LBL[m] + '</span>';
+                    var badge = s.prio ? '<span class="pbadge">' + (s.prio === 'dauer' ? 'Dauer-Vorrang' : 'Vorrang') + '</span>' : '';
+                    var max = Math.max(32, s.act || 0, s.set || 0);
+                    var fill = s.act != null ? Math.min(100, Math.round(s.act / max * 100)) : 0, setp = s.set != null ? Math.min(100, Math.round(s.set / max * 100)) : null;
+                    var sub = [];
+                    if (s.act != null) sub.push('Ist ' + NF1.format(s.act) + ' A');
+                    if (s.set != null) sub.push('Soll ' + NF0.format(s.set) + ' A');
+                    if (s.energy > 0) sub.push('<b>' + NF1.format(s.energy) + ' kWh</b> Session');
+                    socks += '<div class="sk"><div class="sktop"><span class="dot" style="background:' + c + '"></span><span class="skn">' + esc(s.name) + badge + '</span><span class="skmain">' + main + '</span></div>' +
+                        '<div class="skbar" style="color:' + c + '"><div class="skfill" style="width:' + fill + '%"></div>' + (setp != null ? '<div class="skset" style="left:' + setp + '%"></div>' : '') + '</div>' +
+                        '<div class="sksub">' + (sub.join(' · ') || '&nbsp;') + '</div></div>';
+                });
+                var card = document.createElement('div');
+                card.className = 'stn';
+                card.innerHTML = device(st) + '<div class="stninfo"><div class="stnname">' + esc(st.name) + '</div><div class="stnmeta">' + (st.limitKw ? 'max ' + NF1.format(st.limitKw) + ' kW · ' : '') + NF1.format(st.power || 0) + ' kW</div><div>' + socks + '</div></div>';
+                wrap.appendChild(card);
+            });
+            conn();
+        }
+        // Symcon leitet jede postMessage an handleMessage weiter; nur eigene Zustandsdaten (mit "ok") annehmen
+        function parse(d, depth) {
+            depth = depth || 0;
+            if (depth > 3) return null;
+            if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return null; } return parse(d, depth + 1); }
+            if (!d || typeof d !== 'object') return null;
+            if (d.ok !== undefined && (Array.isArray(d.stations) || d.ok === false)) return d;
+            var keys = ['data', 'value', 'payload'];
+            for (var i = 0; i < keys.length; i++) if (d[keys[i]] !== undefined) return parse(d[keys[i]], depth + 1);
+            return null;
+        }
+        window.handleMessage = function (d) { var v = parse(d); if (v) { try { render(v); } catch (e) { } } };
+        try { new MutationObserver(theme).observe(document.head, { childList: true, subtree: true, characterData: true }); } catch (e) { }
+        setInterval(conn, 5000);
+        render(state);
+    })();
+</script>

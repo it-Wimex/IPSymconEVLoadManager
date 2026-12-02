@@ -1,0 +1,15 @@
+{
+    "elements": [
+        { "type": "Label", "caption": "Zeigt den Live-Stand eines Standorts als Kachel: Leistung, Budget und jede Wallbox mit Status. Nur Anzeige, gesteuert wird am Standort selbst. Die Daten liefert der EV Datensammler des Standorts an die EV Auswertung." },
+        { "type": "SelectInstance", "name": "Analytics", "caption": "EV Auswertung", "validModules": ["{FD2A745A-12F8-1A48-40AD-D84F70819EFF}"] },
+        { "type": "Select", "name": "Site", "caption": "Standort", "options": [] }
+    ],
+    "actions": [
+        { "type": "Label", "name": "Info", "caption": "–" }
+    ],
+    "status": [
+        { "code": 102, "icon": "active", "caption": "Aktiv" },
+        { "code": 104, "icon": "inactive", "caption": "EV Auswertung und Standort wählen" },
+        { "code": 201, "icon": "error", "caption": "Standort bei der EV Auswertung nicht bekannt" }
+    ]
+}

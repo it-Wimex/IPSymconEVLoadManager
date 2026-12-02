@@ -27,6 +27,14 @@ namespace {
     {
         return $GLOBALS['SIM']['mods'][$id]->Housekeeping();
     }
+    function EVAW_GetLive($id, $site)
+    {
+        return $GLOBALS['SIM']['mods'][$id]->GetLive($site);
+    }
+    function EVSL_Update($id)
+    {
+        return $GLOBALS['SIM']['mods'][$id]->Update();
+    }
 }
 
 namespace Sim {
