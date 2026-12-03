@@ -11,6 +11,9 @@ namespace {
         define('KR_READY', 10103);
         define('IPS_KERNELSTARTED', 10001);
     }
+    if (!defined('VM_UPDATE')) {
+        define('VM_UPDATE', 10603);
+    }
     $GLOBALS['SIM'] = [
         'now' => 0, 'next' => 10000, 'obj' => [], 'props' => [], 'attr' => [], 'mods' => [], 'status' => [],
         'logging' => [], 'aggtype' => [], 'logged' => [], 'viz' => [], 'log' => [], 'hooks' => [], 'profiles' => [],
@@ -112,7 +115,25 @@ namespace Sim {
         protected function GetStatus() { return S()['status'][$this->InstanceID] ?? 0; }
         protected function SetVisualizationType($t) { }
         protected function UpdateVisualizationValue($v) { S()['viz'][$this->InstanceID][] = $v; }
-        protected function RegisterMessage($s, $m) { }
+        protected function RegisterMessage($s, $m) { S()['msg'][$this->InstanceID][$s][$m] = true; }
+        protected function UnregisterMessage($s, $m) { unset(S()['msg'][$this->InstanceID][$s][$m]); }
+        protected function GetMessageList() { $l = []; foreach (S()['msg'][$this->InstanceID] ?? [] as $s => $ms) { if ($ms) { $l[$s] = array_keys($ms); } } return $l; }
+        protected function GetIDForIdent($ident) { $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID); if ($id === false) { throw new Exception("Ident $ident fehlt"); } return $id; }
+        protected function RegisterVariableFloat($ident, $name, $profile = '', $pos = 0) { $this->MaintainVariable($ident, $name, 2, $profile, $pos, true); }
+        protected function RegisterVariableInteger($ident, $name, $profile = '', $pos = 0) { $this->MaintainVariable($ident, $name, 1, $profile, $pos, true); }
+        protected function MaintainVariable($ident, $name, $type, $profile, $pos, $keep)
+        {
+            $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($keep && $id === false) {
+                $id = IPS_CreateVariable($type);
+                IPS_SetParent($id, $this->InstanceID);
+                IPS_SetIdent($id, $ident);
+                IPS_SetName($id, $name);
+            } elseif (!$keep && $id !== false) {
+                unset(S()['obj'][$id], S()['vars'][$id]);
+            }
+        }
+        protected function EnableAction($ident) { }
         protected function RegisterHook($h) { S()['hooks'][$h] = $this->InstanceID; }
         protected function SendDebug($a, $b, $c) { S()['log'][] = "DEBUG $a: $b"; }
     }
@@ -162,6 +183,13 @@ namespace Sim {
     function IPS_SetVariableProfileDigits($p, $d) { }
     function IPS_SetVariableProfileText($p, $a, $b) { }
     function IPS_SetVariableProfileIcon($p, $i) { }
+    function IPS_SetVariableProfileValues($p, $min, $max, $step) { }
+    /** Schreiben auf ein Gerät (z. B. Modbus-Sollwert): Wert übernehmen und mitschreiben */
+    function RequestAction($id, $v)
+    {
+        S()['writes'][$id][] = [S()['now'], $v];
+        return SetValue($id, $v);
+    }
     function IPS_GetVariable($id) { $v = S()['vars'][$id]; return ['VariableType' => $v['type'], 'VariableUpdated' => $v['u'], 'VariableChanged' => $v['c']]; }
     function GetValue($id)
     {
@@ -173,13 +201,20 @@ namespace Sim {
     function SetValue($id, $v)
     {
         $o = &S()['vars'][$id];
-        $changed = $o['v'] !== $v;
+        $old = $o['v'] ?? null;
+        $changed = $old !== $v;
         $o['v'] = $v;
         $o['u'] = S()['now'];
         if ($changed) {
             $o['c'] = S()['now'];
             if (!empty(S()['logging'][$id])) {
                 S()['logged'][$id][] = ['TimeStamp' => S()['now'], 'Value' => $v];
+            }
+        }
+        // Nachrichten wie Symcon: VM_UPDATE an alle, die die Variable beobachten (Data[1] = geändert)
+        foreach (S()['msg'] ?? [] as $inst => $senders) {
+            if (!empty($senders[$id][VM_UPDATE]) && isset(S()['mods'][$inst])) {
+                S()['mods'][$inst]->MessageSink(S()['now'], $id, VM_UPDATE, [$v, $changed, $old]);
             }
         }
         return true;

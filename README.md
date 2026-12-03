@@ -38,7 +38,14 @@ IPSymconEVLoadManager/
 - **Gesamtbudget pro Phase (A):** Dauer-Belastbarkeit des Lade-Stromkreises
   minus Reserve (NICHT der Hausanschluss). Vom Elektriker bestaetigen lassen.
 - **Mindeststrom:** 6 A (darunter laedt kein Auto).
-- **Regelintervall:** 15-30 s empfohlen.
+- **Regelintervall:** 10-15 s empfohlen (hoechstens 30 s wegen des Alfen-Watchdogs).
+- **Schnellstart** (Standard an): Beginnt ein Auto zu laden, bekommt es sofort seinen vollen
+  Anteil am freien Budget statt erst den Mindeststrom und eine Runde spaeter mehr. Das gilt fuer
+  die **Anlaufzeit** (Standard 60 s); danach regelt wieder der Ist-Strom (Ist + Headroom), ein
+  Auto mit weniger Strom gibt den Rest frei. Ausserdem loest jeder Statuswechsel (z. B. `B2` ->
+  `C2`) nach 1 s eine Regelrunde aus, statt auf den Timer zu warten. Budget, Saeulenlimit und
+  Vorrang gelten unveraendert. Was danach noch an Verzoegerung bleibt: Abfrageintervall des
+  Modbus-Status (5 s empfohlen) und die Zeit, die das Auto zum Hochregeln braucht.
 - **Hysterese / Headroom:** Headroom MUSS groesser als Hysterese sein
   (Standard 2 A / 1 A), sonst pendelt ein selbstbegrenzendes Auto.
 - **Watchdog Valid-Time:** wenn > 0, wird die Alfen-Valid-Time-Variable
@@ -60,6 +67,7 @@ Ladepunkt Status/Sollwert/Leistung) fuer eigene Visualisierungen bereit.
 ## Oeffentliche Funktion
 ```php
 EVLM_Balance(<InstanceID>);   // eine Regelrunde sofort ausfuehren
+EVLM_Kick(<InstanceID>);      // dasselbe, setzt den Schnellstart-Timer zurueck (intern)
 ```
 
 ## EV Datensammler und EV Auswertung
@@ -112,9 +120,12 @@ eine Saeule.
 - Neue Ansicht (Vorschau, `view2.html`) mit Tabs Uebersicht, Energie, Belegung, Leistung & Budget,
   Ladevorgaenge und Ladepunkte. Einstellung „Darstellung der Kachel“: umschaltbar (Standard,
   Schalter oben in der Kachel, jedes Geraet merkt sich die Wahl), nur klassisch oder nur neu.
-  Zusammengesetzt wird die Kachel in `lib/EVTile.php`.
-- Zaehlervariablen ignorieren Nullwerte in der Aggregation (AC_SetCounterIgnoreZeros), sonst
-  zaehlte der beim Anlegen geloggte Anfangswert 0 den ganzen Zaehlerstand als Verbrauch.
+  Zusammengesetzt wird die Kachel in `lib/EVTile.php`. Im Tab Leistung & Budget geht der
+  Lastverlauf gleich mit auf (letzter Tag im Zeitraum, an dem geladen wurde), auch bei
+  „Alle Standorte“; Klick auf einen Balken oder ‹ › waehlt einen anderen Tag.
+- Zaehlervariablen ignorieren Nullwerte zwischen zwei Staenden (AC_SetCounterIgnoreZeros).
+  Die beim Anlegen geloggte 0 ganz vorne zaehlt Symcon trotzdem als Startwert; sie wird vor
+  der Neuaggregation geloescht (siehe unten).
   Bestehende Variablen werden beim Uebernehmen umgestellt und neu aggregiert; Knopf
   „Zaehlervariablen neu aggregieren“ fuer den Fall unplausibler Energiewerte.
 
@@ -153,6 +164,7 @@ Die Rechenteile und beide Module laufen ohne Symcon:
 php tests/run.php            Einzeltests (Zaehler, Zeitraeume, Belegung, Bericht, Quellen)
 php tests/sim/run_sim.php    zwei Tage Betrieb im Symcon-Nachbau (EVLM + ChargePilot)
 php tests/sim/run_sim_remote.php   Lieferung per WebHook an die Zentrale (Freigabe, Puffer, Nachlieferung)
+php tests/sim/run_sim_evlm.php     Lastmanagement: Ladebeginn mit/ohne Schnellstart, Gruppenlimit, 16-A-Auto
 php tests/agent/run_agent.php      EV Standort-Agent gegen nachgebaute Wallboxen und Zentrale
 php tests/preview.php        Kachel mit Testdaten nach tests/out/tile-preview.html
 ```

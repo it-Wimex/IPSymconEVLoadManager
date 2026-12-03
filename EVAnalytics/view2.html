@@ -162,7 +162,7 @@
         'use strict';
         var root = document.getElementById('v2'), tip = document.getElementById('v2_tip');
         var cid = 'n' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-        var data = null, view = { type: 'monat', off: 0, scope: 'all' }, tab = 'over', day = null, dayOpen = false, pendingDay = null;
+        var data = null, view = { type: 'monat', off: 0, scope: 'all' }, tab = 'over', day = null, dayOpen = false, pendingDay = null, autoDayFor = null;
         var st = { heat: 'b', heatWd: null, enOff: {}, ptSort: { col: 'kwh', dir: -1 } };
         var SER_L = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
         var SER_D = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
@@ -534,6 +534,15 @@
                     return '<tr data-drill="site:' + esc(sp.key) + '"><td>' + esc(sp.name) + '</td><td style="width:45%"><span class="v2-bar2" style="margin:0;height:10px"><i style="width:' + Math.min(100, (r || 0) * 100).toFixed(1) + '%;background:' + (sp.limitDays ? 'var(--v-lim)' : 'var(--v-acc)') + '"></i></span></td><td>' + (sp.peak == null ? '–' : NF1.format(sp.peak) + ' / ' + (sp.budget ? NF1.format(sp.budget) : '–') + ' kW') + '</td><td style="color:var(--v-muted)">' + (sp.limitDays ? '▲ ' + sp.limitDays + (sp.limitDays === 1 ? ' Tag' : ' Tage') + (sp.limitSec ? ', ' + fmin(sp.limitSec / 60) : '') : 'nie am Budget') + '</td></tr>';
                 }).join('') + '</tbody></table></div>');
             }
+            // Lastverlauf gleich mit anzeigen (auch bei allen Standorten): letzter Tag im Zeitraum, an dem geladen wurde,
+            // sonst der letzte Tag mit Daten.
+            // Einmal je Bericht, damit Schließen geschlossen bleibt.
+            if (!dayOpen && autoDayFor !== d && k.detailDays) {
+                autoDayFor = d;
+                var lastP = null;
+                d.peaks.forEach(function (p) { if (p.days && (p.kw > 0.05 || !lastP || !(lastP.kw > 0.05))) lastP = p; });
+                if (lastP && (lastP.day || lastP.s) != null) { dayOpen = true; day = null; ask('Day', { scope: view.scope, day: lastP.day || lastP.s }); }
+            }
             if (dayOpen) dayCard(g);
             soon(g, '<b>Mit dem nächsten Update:</b> Lastdauerlinie (wie lange welche Leistung anlag) und zu welcher Uhrzeit das ' + esc(lim) + ' erreicht wird.');
         }
@@ -561,7 +570,7 @@
             var Wd = W(el), narrow = Wd < 560, L = narrow ? 92 : 150, R = narrow ? 56 : 118, T = 26, topH = 130, laneH = 26, gap = 6;
             var y0 = T + topH + 24, yEnd = y0 + lanes.length * (laneH + gap) - gap, H = yEnd + 22, pw = Wd - L - R;
             var x = function (m) { return L + m / c.len * pw; };
-            var tmax = niceMax(Math.max(0.1, Math.max.apply(null, tot), lim ? lim * 1.12 : 0)), yT = function (v) { return T + topH - v / tmax * topH; };
+            var tmax = niceMax(Math.max(1, Math.max.apply(null, tot), lim ? lim * 1.12 : 0)), yT = function (v) { return T + topH - v / tmax * topH; };
             var s = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" height="' + H + '"><defs><linearGradient id="v2_cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--v-acc)" stop-opacity=".32"/><stop offset="1" stop-color="var(--v-acc)" stop-opacity=".03"/></linearGradient>' +
                 '<clipPath id="v2_cc">' + c.segs.map(function (g2) { return '<rect x="' + x(g2[0]) + '" y="0" width="' + Math.max(1, x(g2[1]) - x(g2[0])) + '" height="' + H + '"/>'; }).join('') + '</clipPath>' +
                 lanes.map(function (k, i) { return hatch('v2_ph' + i, ser(k.l.slot)); }).join('') + '</defs>';

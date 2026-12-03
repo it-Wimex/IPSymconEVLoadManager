@@ -6,6 +6,7 @@
  * Dynamisches Lastmanagement (Water-Filling) fuer mehrere Ladepunkte, mit
  *  - Gruppen/Saeulen (gemeinsames Limit, z. B. Dual-Socket: beide zus. max 32 A)
  *  - Priorisierung: Session-Vorrang (bis Ladeende) und Dauer-Vorrang (bis aus)
+ *  - Schnellstart: beim Ladebeginn sofort der volle Anteil, Statuswechsel lösen sofort eine Regelrunde aus
  * Liest Status/Strom aus Symcon-Variablen und schreibt die Sollwerte per
  * RequestAction zurueck (herstellerneutral, z. B. Alfen Modbus).
  * HTML-SDK-Kachel (module.html) mit Ladesaeulen-Grafik, Status und Leistung.
@@ -26,10 +27,13 @@ class EVLoadManager extends IPSModule
         $this->RegisterPropertyFloat('Headroom', 2.0);
         $this->RegisterPropertyFloat('MinStep', 1.0);
         $this->RegisterPropertyInteger('Interval', 15);
+        $this->RegisterPropertyBoolean('FastStart', true);
+        $this->RegisterPropertyInteger('StartPhase', 60);
         $this->RegisterPropertyString('Groups', '[]');
         $this->RegisterPropertyString('ChargePoints', '[]');
 
         $this->RegisterAttributeString('SessionState', '{}');
+        $this->RegisterAttributeString('ActiveSince', '{}');   // je Ladepunkt: seit wann er lädt (Schnellstart)
 
         $this->RegisterProfiles();
 
@@ -40,6 +44,7 @@ class EVLoadManager extends IPSModule
         $this->RegisterVariableFloat('PowerTotal', 'Leistung gesamt', 'EVLM.kW', 50);
 
         $this->RegisterTimer('Balance', 0, 'EVLM_Balance($_IPS[\'TARGET\']);');
+        $this->RegisterTimer('Kick', 0, 'EVLM_Kick($_IPS[\'TARGET\']);');
 
         // HTML-SDK-Kachel aktivieren (ohne dies zeigt Symcon nur die Variablenliste als Text)
         $this->SetVisualizationType(self::VisuType());
@@ -59,7 +64,25 @@ class EVLoadManager extends IPSModule
         // Watchdog der Box ist fest (Default 60 s, per Modbus nur lesbar): hoechstens alle 30 s schreiben, damit der Sollwert nie verfaellt.
         $interval = max(5, $this->ReadPropertyInteger('Interval'));
         $this->SetTimerInterval('Balance', min($interval, 30) * 1000);
+        $this->SetTimerInterval('Kick', 0);
         $this->SetStatus($active ? 102 : 104);
+
+        // Schnellstart: Statusvariablen beobachten, ein Wechsel (z. B. B2 -> C2) löst sofort eine Regelrunde aus
+        foreach ($this->GetMessageList() as $sender => $msgs) {
+            foreach ($msgs as $m) {
+                if ($m == VM_UPDATE) {
+                    $this->UnregisterMessage($sender, VM_UPDATE);
+                }
+            }
+        }
+        if ($this->ReadPropertyBoolean('FastStart')) {
+            foreach (json_decode($this->ReadPropertyString('ChargePoints'), true) ?: [] as $cp) {
+                $sv = (int) ($cp['StateVar'] ?? 0);
+                if ($sv > 0 && IPS_VariableExists($sv)) {
+                    $this->RegisterMessage($sv, VM_UPDATE);
+                }
+            }
+        }
 
         if (IPS_GetKernelRunlevel() == KR_READY) {
             $this->Balance();
@@ -103,10 +126,38 @@ class EVLoadManager extends IPSModule
         return json_encode($form);
     }
 
+    public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
+    {
+        // Status eines Ladepunkts hat sich geändert: in 1 s regeln (fasst gleichzeitige Wechsel zusammen)
+        if ($Message == VM_UPDATE && !empty($Data[1])) {
+            $this->SetTimerInterval('Kick', 1000);
+        }
+    }
+
+    /** Regelrunde nach einem Statuswechsel. Öffentlich: EVLM_Kick($InstanceID) */
+    public function Kick()
+    {
+        $this->SetTimerInterval('Kick', 0);
+        $this->Balance();
+    }
+
     /**
      * Eine Regelrunde. Oeffentlich: EVLM_Balance($InstanceID);
+     * Timer, Statuswechsel und Bedienung können gleichzeitig regeln wollen: nacheinander, nie parallel.
      */
     public function Balance()
+    {
+        if (!IPS_SemaphoreEnter('EVLM_' . $this->InstanceID, 5000)) {
+            return;
+        }
+        try {
+            $this->DoBalance();
+        } finally {
+            IPS_SemaphoreLeave('EVLM_' . $this->InstanceID);
+        }
+    }
+
+    private function DoBalance()
     {
         $active   = $this->ReadPropertyBoolean('Active');
         $budget   = $this->ReadPropertyFloat('BudgetA');
@@ -124,13 +175,36 @@ class EVLoadManager extends IPSModule
             $sess = [];
         }
 
+        // ---- Ladebeginn merken (Schnellstart) ----
+        $now = time();
+        $fast = $this->ReadPropertyBoolean('FastStart');
+        $phase = max(0, $this->ReadPropertyInteger('StartPhase'));
+        $since = json_decode($this->ReadAttributeString('ActiveSince'), true);
+        if (!is_array($since)) {
+            $since = [];
+        }
+        foreach ($data as $i => $s) {
+            if ($s['active']) {
+                $since[(string) $i] = $since[(string) $i] ?? $now;
+            } else {
+                unset($since[(string) $i]);
+            }
+        }
+        $this->WriteAttributeString('ActiveSince', json_encode($since));
+
         // ---- Bedarf bestimmen ----
         foreach ($data as $i => &$s) {
             $s['alloc'] = $s['set'];
             $s['need']  = $min;
             if ($s['active']) {
-                $wantsMore = ($s['act'] >= $s['set'] - $hyst) && ($s['set'] < $s['max'] - 0.1);
-                $s['need'] = $wantsMore ? $s['max'] : min(max($s['act'] + $headroom, $min), $s['max']);
+                if ($fast && $now - (int) $since[(string) $i] < $phase) {
+                    // Anlauf: gleich den vollen Anteil, statt erst den Mindeststrom und eine Runde spaeter mehr.
+                    // Zieht das Auto weniger, senkt die normale Regel danach auf Ist + Headroom.
+                    $s['need'] = $s['max'];
+                } else {
+                    $wantsMore = ($s['act'] >= $s['set'] - $hyst) && ($s['set'] < $s['max'] - 0.1);
+                    $s['need'] = $wantsMore ? $s['max'] : min(max($s['act'] + $headroom, $min), $s['max']);
+                }
             }
         }
         unset($s);

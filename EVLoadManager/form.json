@@ -7,7 +7,9 @@
             "items": [
                 { "type": "NumberSpinner", "name": "BudgetA", "caption": "Gesamtbudget pro Phase", "digits": 1, "suffix": " A" },
                 { "type": "NumberSpinner", "name": "MinA", "caption": "Mindeststrom je Ladepunkt", "digits": 1, "suffix": " A" },
-                { "type": "NumberSpinner", "name": "Interval", "caption": "Regel-/Schreibintervall (muss kleiner als der Alfen-Watchdog sein, empfohlen 10-15 s)", "suffix": " s" }
+                { "type": "NumberSpinner", "name": "Interval", "caption": "Regel-/Schreibintervall (muss kleiner als der Alfen-Watchdog sein, empfohlen 10-15 s)", "suffix": " s" },
+                { "type": "CheckBox", "name": "FastStart", "caption": "Schnellstart: beim Ladebeginn sofort den vollen Anteil geben und auf Statuswechsel sofort regeln" },
+                { "type": "NumberSpinner", "name": "StartPhase", "caption": "Anlaufzeit (so lange gilt der volle Anteil, danach regelt der Ist-Strom)", "suffix": " s" }
             ]
         },
         {
