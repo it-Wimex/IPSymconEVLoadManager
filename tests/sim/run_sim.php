@@ -28,7 +28,7 @@ function loadSim(string $file)
     eval('namespace Sim; ' . $code);
 }
 foreach (['EVDataCollector/lib/EVCounter.php', 'EVDataCollector/lib/EVSource.php', 'EVDataCollector/lib/EVMinute.php',
-    'EVAnalytics/lib/EVPeriod.php', 'EVAnalytics/lib/EVStats.php', 'EVAnalytics/lib/EVReport.php', 'EVAnalytics/lib/EVArchiveReader.php', 'EVAnalytics/lib/EVTile.php',
+    'EVAnalytics/lib/EVPeriod.php', 'EVAnalytics/lib/EVStats.php', 'EVAnalytics/lib/EVReport.php', 'EVAnalytics/lib/EVDetail.php', 'EVAnalytics/lib/EVArchiveReader.php', 'EVAnalytics/lib/EVTile.php',
     'EVAnalytics/module.php', 'EVDataCollector/module.php'] as $f) {
     loadSim($root . '/' . $f);
 }
@@ -287,6 +287,23 @@ $dayAsk = $ask('Day', ['scope' => 'site:ADF', 'day' => $S]);
 check('Lastverlauf: anderer Tag auf Anfrage', [$dayAsk['ev'], $dayAsk['data']['day'], $dayAsk['data']['limitMin']], ['day', $S, 0]);
 check('Oktober Arensdorf: Säule 1 · links vorn', $m['rows'][0]['label'], 'Säule 1 · links');
 check('Oktober Arensdorf: Belegung Mo 8–9 Uhr bei L1', $ask('View', ['type' => 'woche', 'off' => 0, 'scope' => 'saeule:ADF:ADF-LS01'])['data']['heat']['grid'][0][8], 0.5, 0.01);
+
+// Teile, die die Kachel bei Bedarf abfragt
+$wk = ['type' => 'woche', 'off' => 0, 'scope' => 'all'];
+$se = $ask('Sessions', $wk);
+check('Ladevorgänge: Antwort mit Kennung', [$se['ev'], $se['cid'], $se['data']['key']], ['sessions', 'test1', 'woche|0|all']);
+check('Ladevorgänge: gleiche Zahl wie im Bericht', $se['data']['total'], $w['kpi']['ses']);
+check('Ladevorgänge: Energie der Vorgänge = Energie der Woche', array_sum(array_column($se['data']['list'], 'kwh')), $l1kwh + $l3kwh + $rgkwh, 0.6);
+check('Ladevorgänge: am Budget gedrosselt', $se['data']['throttled'] >= 1, true);
+$hr = $ask('Hours', $wk)['data'];
+check('Energie je Uhrzeit: Summe = Energie der Woche', $hr['kwh'], $l1kwh + $l3kwh + $rgkwh, 0.6);
+$du = $ask('Duration', ['type' => 'woche', 'off' => 0, 'scope' => 'site:ADF'])['data'];
+check('Lastdauerlinie Arensdorf: eine Stunde am Budget', $du['hLimit'], 1.0, 0.05);
+check('Lastdauerlinie Arensdorf: Höchstwert wie Spitze', $du['max'], 22.08, 0.01);
+$pt = $ask('Point', ['type' => 'monat', 'off' => 0, 'scope' => 'site:ADF', 'pt' => $m['rows'][0]['pt']])['data'];
+check('Ladepunkt-Details: Vorgänge wie in der Zeile', $pt['ses']['total'], $m['rows'][0]['ses']);
+$csvV = $ask('Csv', $wk + ['mode' => 'vorgaenge']);
+check('CSV Ladevorgänge: erzeugt', [strpos($csvV['url'] ?? '', '/hook/evauswertung/csv?t=') === 0, $csvV['lines']], [true, $se['data']['total']]);
 
 $csv = $ask('Csv', ['type' => 'woche', 'off' => 0, 'scope' => 'all', 'mode' => 'summen']);
 check('CSV: Link erzeugt', strpos($csv['url'] ?? '', '/hook/evauswertung/csv?t=') === 0, true);

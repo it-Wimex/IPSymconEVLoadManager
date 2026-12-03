@@ -112,7 +112,7 @@
     .v2-tbl th:first-child, .v2-tbl td:first-child { text-align: left; }
     .v2-tbl td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--v-line); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .v2-tbl tbody tr[data-drill] { cursor: pointer; }
-    .v2-tbl tbody tr:hover td { background: var(--v-lane); }
+    .v2-tbl tbody > tr:hover > td { background: var(--v-lane); }
     .v2-tbl tfoot td { font-weight: 700; border-bottom: 0; }
     .v2-tbl .sub { display: block; font-size: 11px; color: var(--v-muted); }
     .v2-tbl .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; }
@@ -121,6 +121,11 @@
     .v2-kv { display: grid; gap: 6px; font-size: 12.5px; margin-top: 10px; }
     .v2-kv div { display: flex; justify-content: space-between; gap: 10px; }
     .v2-kv span { color: var(--v-muted); }
+    .v2-tbl tbody tr[data-pt], .v2-tbl tbody tr[data-day] { cursor: pointer; }
+    .v2-tbl tbody > tr.v2-open > td { background: var(--v-acc-wash); }
+    .v2-tbl tbody > tr.v2-det > td, .v2-tbl tbody > tr.v2-det:hover > td { white-space: normal; text-align: left; background: transparent; padding: 12px 2px 16px; }
+    .v2-tbl thead th { position: sticky; top: 0; background: var(--v-bg); }
+    .v2-simb i { cursor: default; }
     .v2-tip { position: absolute; z-index: 6; pointer-events: none; background: var(--v-text); color: var(--v-bg); border-radius: 9px; padding: 7px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); min-width: 150px; max-width: 280px; }
     .v2-tip b { display: block; margin-bottom: 2px; }
     .v2-tip .r { display: flex; justify-content: space-between; gap: 14px; }
@@ -149,6 +154,7 @@
     <div class="v2-csv" id="v2_csvp" hidden>
         <label><input type="radio" name="v2_csvmode" value="summen" checked> Summen je Ladepunkt</label>
         <label><input type="radio" name="v2_csvmode" value="verlauf"> <span id="v2_csvverl">Je Tag und Ladepunkt</span></label>
+        <label><input type="radio" name="v2_csvmode" value="vorgaenge"> Ladevorgänge</label>
         <button type="button" class="v2-btn" id="v2_csvmake">Datei erzeugen</button>
         <a class="v2-btn" id="v2_csvlink" href="#" target="_blank" rel="noopener" hidden>Herunterladen</a>
         <span id="v2_csvmsg" style="color:var(--v-muted)">Gilt für die aktuelle Auswahl und den Zeitraum.</span>
@@ -163,10 +169,12 @@
         var root = document.getElementById('v2'), tip = document.getElementById('v2_tip');
         var cid = 'n' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
         var data = null, view = { type: 'monat', off: 0, scope: 'all' }, tab = 'over', day = null, dayOpen = false, pendingDay = null, autoDayFor = null;
-        var st = { heat: 'b', heatWd: null, enOff: {}, ptSort: { col: 'kwh', dir: -1 } };
+        var st = { heat: 'b', heatWd: null, enOff: {}, ptSort: { col: 'kwh', dir: -1 }, occMode: 'wd', simBiz: true, sesSort: { col: 's', dir: -1 }, ptSesSort: { col: 's', dir: -1 }, ptOpen: null };
+        var extra = {}, xpend = {};   // bei Bedarf geholte Teile (Energie je Uhrzeit, Lastdauerlinie, Ladevorgänge, Ladepunkt)
         var SER_L = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
         var SER_D = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
         var NF0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }), NF1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        var MONS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
         var WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], WDL = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
         var TABS = [['over', 'Übersicht'], ['energy', 'Energie'], ['occ', 'Belegung'], ['power', 'Leistung & Budget'], ['ses', 'Ladevorgänge'], ['pts', 'Ladepunkte']];
 
@@ -178,6 +186,7 @@
         function kwh(v) { return v == null ? '–' : (v >= 100 ? NF0.format(v) : NF1.format(v)); }
         function pct(v) { return v == null ? '–' : NF0.format(v * 100) + ' %'; }
         function durH(h) { if (h == null) return '–'; return fmin(h * 60); }
+        function fh(sec) { return NF1.format(sec / 3600) + ' h'; }
         function fmin(m) { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + p2(m % 60) + ' min'; }
         function hm(s) { var d = ts(s); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
         function dm(s) { var d = ts(s); return d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
@@ -240,6 +249,18 @@
             root.classList.add('busy');
             requestAction(ident, JSON.stringify(Object.assign({}, value, { cid: cid })));
         }
+        function vkey() { return data ? data.type + '|' + data.off + '|' + data.scope.value : ''; }
+        // Teil holen, der nicht im Bericht steckt; null = wird geladen (Antwort zeichnet neu)
+        function need(ident, more, suffix) {
+            var ev = ident.toLowerCase(), k = vkey() + (suffix || ''), x = extra[ev];
+            if (x && x.key === k) return x;
+            if (xpend[ev] !== k && typeof requestAction === 'function') {
+                xpend[ev] = k;
+                requestAction(ident, JSON.stringify(Object.assign({ type: data.type, off: data.off, scope: data.scope.value, cid: cid }, more || {})));
+            }
+            return null;
+        }
+        function loading() { return '<div class="v2-empty">Wird geladen …</div>'; }
         function setView(v) { view = Object.assign({}, view, v); hideTip(); $('v2_csvlink').hidden = true; ask('View', view); }
         function askDay(d) { dayOpen = true; tab = 'power'; ask('Day', { scope: view.scope, day: d }); if (data) render(); }
         // Monat aus Jahresansicht öffnen
@@ -418,7 +439,30 @@
                 var items = WD.map(function (x, j) { return { x: x, t: WDL[j], v: wn[j] ? we[j] / wn[j] : 0, n: wn[j] }; });
                 bucketBarsSimple(c3.children[1], items, 'kWh', function (it) { return '<b>' + it.t + '</b>Ø ' + kwh(it.v) + ' kWh je Tag<div class="m">' + it.n + ' Tage im Zeitraum</div>'; });
             }
-            soon(g, '<b>Mit dem nächsten Update:</b> Energie je Uhrzeit (wann am Tag geladen wird).');
+            // Energie je Uhrzeit: Anteil an der Energie im Zeitraum, gestapelt wie oben
+            var c4 = card(g, '', '<div class="v2-ch"><h4>Energie je Uhrzeit</h4><span class="m">Anteil an der Energie im Zeitraum · wann am Tag geladen wird</span></div><div></div><div class="v2-lg"></div>');
+            var hx = need('Hours');
+            if (!hx) c4.children[1].innerHTML = loading();
+            else if (hx.none || !(hx.kwh > 0)) c4.children[1].innerHTML = '<div class="v2-empty">Im Zeitraum gibt es keine Energie mit Uhrzeit (erfasst ab ' + dmy(d.source.setup) + ').</div>';
+            else {
+                Object.keys(hx.by).forEach(function (k) { if (gr.indexOf(k) < 0) gr.push(k); });
+                var ser2 = gr.filter(function (k) { return on(k) && hx.by[k]; }).map(function (k) { return { k: k, j: gr.indexOf(k), h: hx.by[k] }; });
+                var T = 0; ser2.forEach(function (x) { T += sum(x.h); });
+                var hrs = []; for (var hh = 0; hh < 24; hh++) hrs.push({ x: String(hh), h: hh, s: null });
+                if (!(T > 0)) c4.children[1].innerHTML = '<div class="v2-empty">Alle Gruppen ausgeblendet.</div>';
+                else bucketBars(c4.children[1], hrs, {
+                    h: 200, unit: '%', fmt: function (v) { return NF0.format(v * 100); },
+                    stack: function (it) { return ser2.map(function (x) { return [x.h[it.h] / T, multi ? ser(x.j) : 'var(--v-acc)']; }); },
+                    tip: function (it) {
+                        var tot = sum(ser2.map(function (x) { return x.h[it.h]; })), h = '<b>' + it.h + '–' + (it.h + 1) + ' Uhr · ' + pct(tot / T) + '</b><div class="r"><span>Energie</span><span>' + kwh(tot) + ' kWh</span></div>';
+                        if (multi) ser2.filter(function (x) { return x.h[it.h] > 0.05; }).sort(function (a, b) { return b.h[it.h] - a.h[it.h]; })
+                            .forEach(function (x) { h += '<div class="r"><span><i style="background:' + ser(x.j) + '"></i>' + esc(x.k) + '</span><span>' + pct(x.h[it.h] / T) + '</span></div>'; });
+                        return h;
+                    }
+                });
+                c4.children[2].innerHTML = (multi ? ser2.map(function (x) { return '<span><i style="background:' + ser(x.j) + '"></i>' + esc(x.k) + '</span>'; }).join('') : '') +
+                    '<span>' + kwh(T) + ' kWh an ' + hx.days + ' Tagen mit Details</span>';
+            }
         }
         function bucketBarsSimple(el, items, unit, tipFn) {
             var Wd = W(el, 200), H = 180, L = 40, R = 6, T = 10, B = 20, pw = Wd - L - R, ph = H - T - B, n = items.length, band = pw / n;
@@ -437,15 +481,27 @@
         // Belegung
         // =====================================================================
         function tOcc(g, d) {
-            var gl = d.heat.gridL, mode = gl ? st.heat : 'b', G = mode === 'l' ? gl : d.heat.grid;
-            var c1 = card(g, '', '<div class="v2-ch"><h4>' + (mode === 'l' ? 'Aktives Laden' : 'Belegung') + ' nach Wochentag und Uhrzeit</h4><div class="v2-ctl"><div class="v2-seg" id="v2_hm">' +
+            var gl = d.heat.gridL, mode = gl ? st.heat : 'b', om = st.occMode, G = mode === 'l' ? gl : d.heat.grid;
+            var what = mode === 'l' ? 'Aktives Laden' : 'Belegung';
+            var ttl = om === 'cal' ? what + ' je Tag' : om === 'sim' ? 'Gleichzeitigkeit' + (mode === 'l' ? ' beim Laden' : '') : what + ' nach Wochentag und Uhrzeit';
+            var expl = om === 'cal' ? (d.cal.hours ? 'Jeder Tag eine Zeile, je Stunde der Anteil der Ladepunkte. Tag anklicken: Lastverlauf mit Status je Ladepunkt.' : 'Ein Kästchen je Tag, Farbe = Anteil über den ganzen Tag. Tag anklicken: Lastverlauf mit Status je Ladepunkt.')
+                : om === 'sim' ? 'Wie lange 0, 1, 2 … alle Ladepunkte gleichzeitig ' + (mode === 'l' ? 'aktiv geladen haben' : 'belegt waren') + ', ' + (st.simBiz ? 'in den Geschäftszeiten Mo–Fr ' + d.biz.from + '–' + d.biz.to + ' Uhr' : 'rund um die Uhr') + '.'
+                : 'Durchschnitt je Wochentag und Stunde über ' + (d.heat.days || 0) + ' Tage. Wochentag anklicken: darunter der Tagesverlauf in 5-Minuten-Schritten.';
+            var c1 = card(g, '', '<div class="v2-ch"><h4>' + ttl + '</h4><div class="v2-ctl"><div class="v2-seg" id="v2_hm">' +
                 '<button type="button" data-h="b" aria-pressed="' + (mode === 'b') + '">Belegt</button><button type="button" data-h="l" aria-pressed="' + (mode === 'l') + '"' + (gl ? '' : ' disabled') + '>Lädt aktiv</button></div>' +
-                '<div class="v2-seg"><button type="button" aria-pressed="true">Wochentag & Uhrzeit</button><button type="button" disabled title="Kommt mit dem nächsten Update">Kalender</button><button type="button" disabled title="Kommt mit dem nächsten Update">Gleichzeitigkeit</button></div></div></div>' +
-                '<p class="v2-expl">Durchschnitt je Wochentag und Stunde über ' + (d.heat.days || 0) + ' Tage. Wochentag anklicken: darunter der Tagesverlauf mit Belegt und Lädt aktiv.</p><div></div><div class="v2-lg">' + ramp(mode === 'l' ? 'lädt aktiv' : 'belegt') + '</div><div></div>');
+                (om === 'sim' ? '<div class="v2-seg" id="v2_sb"><button type="button" data-b="1" aria-pressed="' + st.simBiz + '">Geschäftszeiten</button><button type="button" data-b="0" aria-pressed="' + !st.simBiz + '">Rund um die Uhr</button></div>' : '') +
+                '<div class="v2-seg" id="v2_om">' + [['wd', 'Wochentag & Uhrzeit'], ['cal', 'Kalender'], ['sim', 'Gleichzeitigkeit']].map(function (x) { return '<button type="button" data-o="' + x[0] + '" aria-pressed="' + (om === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div></div>' +
+                '<p class="v2-expl">' + expl + '</p><div></div><div class="v2-lg"></div><div></div>');
             c1.querySelectorAll('#v2_hm button').forEach(function (b) { b.onclick = function () { st.heat = b.getAttribute('data-h'); render(); }; });
-            if (!d.heat.days) { c1.children[2].innerHTML = '<div class="v2-empty">Belegung gibt es erst ab ' + dmy(d.source.setup) + '.</div>'; }
+            c1.querySelectorAll('#v2_om button').forEach(function (b) { b.onclick = function () { st.occMode = b.getAttribute('data-o'); render(); }; });
+            c1.querySelectorAll('#v2_sb button').forEach(function (b) { b.onclick = function () { st.simBiz = b.getAttribute('data-b') === '1'; render(); }; });
+            var box = c1.children[2], lg = c1.children[3];
+            if (!d.heat.days) { box.innerHTML = '<div class="v2-empty">Belegung gibt es erst ab ' + dmy(d.source.setup) + '.</div>'; }
+            else if (om === 'cal') { calendar(box, d.cal, mode); lg.innerHTML = ramp(mode === 'l' ? 'lädt aktiv' : 'belegt'); }
+            else if (om === 'sim') { simulView(box, lg, d.simul, mode); }
             else {
-                heat(c1.children[2], G.map(function (r, w) { return { label: WD[w], vals: r }; }), { selRow: st.heatWd }, function (ds) {
+                lg.innerHTML = ramp(mode === 'l' ? 'lädt aktiv' : 'belegt');
+                heat(box, G.map(function (r, w) { return { label: WD[w], vals: r }; }), { selRow: st.heatWd }, function (ds) {
                     var w = +ds.r, h = +ds.h, b = d.heat.grid[w][h], l = gl ? gl[w][h] : null;
                     return '<b>' + WDL[w] + ', ' + h + '–' + (h + 1) + ' Uhr</b>' + (b == null ? 'keine Daten' : '<div class="r"><span>belegt</span><span>' + pct(b) + '</span></div>' + (l == null ? '' : '<div class="r"><span>davon lädt aktiv</span><span>' + pct(l) + '</span></div>')) + '<div class="m">Klicken: Tagesverlauf</div>';
                 }, function (ds) { st.heatWd = st.heatWd === +ds.r ? null : +ds.r; render(); });
@@ -458,7 +514,54 @@
                     var l = r.load == null ? 0 : r.load;
                     return '<tr' + (r.drill ? ' data-drill="' + esc(r.drill) + '"' : '') + '><td>' + esc(r.label) + '</td><td style="width:55%"><span class="v2-bar2" style="margin:0;height:10px"><i style="width:' + (l * 100).toFixed(1) + '%;background:var(--v-acc)"></i><i class="v2-h" style="width:' + (Math.max(0, r.occ - l) * 100).toFixed(1) + '%"></i></span></td><td>' + pct(r.occ) + '</td><td style="color:var(--v-muted)">' + (r.load == null ? '' : 'lädt ' + pct(r.load)) + '</td></tr>';
                 }).join('') + '</tbody></table></div><div class="v2-lg"><span><i style="background:var(--v-acc)"></i>lädt aktiv</span><span><i class="hh"></i>angesteckt, lädt nicht</span><span><i style="background:var(--v-lane);box-shadow:inset 0 0 0 1px var(--v-base)"></i>frei</span></div>' : '<div class="v2-empty">' + noDetail(d) + '</div>'));
-            soon(g, '<b>Mit dem nächsten Update:</b> Kalender (jeder Tag einzeln), Gleichzeitigkeit (wie oft alle Ladepunkte belegt sind) und Tagesverlauf in 5-Minuten-Schritten.');
+        }
+        // Kalender: Woche/Monat = Tage × Stunden, Jahr = ein Kästchen je Tag (Spalten = Wochen)
+        function calendar(el, cal, mode) {
+            if (!cal || !cal.days.length) { el.innerHTML = '<div class="v2-empty">Keine Tage im Zeitraum.</div>'; return; }
+            var useL = mode === 'l' && cal.load, key = useL ? 'l' : 'b', hk = useL ? 'hl' : 'h';
+            var tipDay = function (x) { return (x.b == null ? '<div class="m">keine Daten</div>' : '<div class="r"><span>belegt</span><span>' + pct(x.b) + '</span></div>' + (x.l == null ? '' : '<div class="r"><span>lädt aktiv</span><span>' + pct(x.l) + '</span></div>') + '<div class="m">Klicken: Lastverlauf</div>'); };
+            if (cal.hours) {
+                var rows = cal.days.map(function (x) { var v = x[hk]; return { label: WD[wdOf(x.s)] + ' ' + dm(x.s), vals: v || new Array(24).fill(null), day: x }; });
+                heat(el, rows, { L: 64 }, function (ds) {
+                    var x = rows[+ds.r].day, h = +ds.h, b = x.h ? x.h[h] : null, l = x.hl ? x.hl[h] : null;
+                    return '<b>' + dayName(x.s) + ', ' + h + '–' + (h + 1) + ' Uhr</b>' + (b == null ? '<div class="m">keine Daten</div>' : '<div class="r"><span>belegt</span><span>' + pct(b) + '</span></div>' + (l == null ? '' : '<div class="r"><span>lädt aktiv</span><span>' + pct(l) + '</span></div>') +
+                        '<div class="m">ganzer Tag: belegt ' + pct(x.b) + (x.l == null ? '' : ', lädt ' + pct(x.l)) + ' · Klicken: Lastverlauf</div>');
+                }, function (ds) { var x = rows[+ds.r].day; if (x.b != null) askDay(x.s); });
+                return;
+            }
+            var off0 = wdOf(cal.days[0].s), weeks = Math.ceil((cal.days.length + off0) / 7);
+            var Wd = W(el), L = 24, T = 16, gp = 2, cs = Math.max(5, Math.min(16, Math.floor((Wd - L) / weeks) - gp)), H = T + 7 * (cs + gp) + 4;
+            var s = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" height="' + H + '">';
+            [0, 2, 4, 6].forEach(function (w) { s += '<text x="0" y="' + (T + w * (cs + gp) + cs - 1) + '">' + WD[w] + '</text>'; });
+            cal.days.forEach(function (x, i) {
+                var k = i + off0, xx = L + Math.floor(k / 7) * (cs + gp), yy = T + (k % 7) * (cs + gp), v = x[key], dt = ts(x.s);
+                if (dt.getDate() === 1 || i === 0) s += '<text x="' + xx + '" y="11">' + MONS[dt.getMonth()] + '</text>';
+                s += v == null ? '<rect x="' + xx + '" y="' + yy + '" width="' + cs + '" height="' + cs + '" rx="2" style="fill:none;stroke:var(--v-line)"/>' : '<rect x="' + xx + '" y="' + yy + '" width="' + cs + '" height="' + cs + '" rx="2" style="fill:var(--v-acc)" fill-opacity="' + op(v) + '"/>';
+                s += '<rect class="hit' + (x.b == null ? ' nc' : '') + '" data-i="' + i + '" x="' + xx + '" y="' + yy + '" width="' + (cs + gp) + '" height="' + (cs + gp) + '"/>';
+            });
+            el.innerHTML = s + '</svg>';
+            hits(el, function (ds) { var x = cal.days[+ds.i]; return '<b>' + dayName(x.s) + '</b>' + tipDay(x); }, function (ds) { var x = cal.days[+ds.i]; if (x.b != null) askDay(x.s); });
+        }
+        // Gleichzeitigkeit: je Zeile ein Balken mit dem Zeitanteil für 0, 1, 2 … gleichzeitig belegte Ladepunkte
+        function simulView(el, lg, rows, mode) {
+            var useL = mode === 'l', list = (rows || []).map(function (r) { return { r: r, a: useL ? (st.simBiz ? r.lb : r.l) : (st.simBiz ? r.bb : r.b) }; }).filter(function (x) { return x.a && sum(x.a) > 0; });
+            if (!list.length) { el.innerHTML = '<div class="v2-empty">Keine Daten für diese Auswahl.</div>'; lg.innerHTML = ''; return; }
+            var maxN = Math.max.apply(null, list.map(function (x) { return x.r.n; })), verb = useL ? 'laden' : 'belegt';
+            var opK = function (k) { return (0.22 + 0.78 * k / Math.max(1, maxN)).toFixed(2); };
+            el.innerHTML = '<div class="v2-tbl"><table style="min-width:0"><thead><tr><th></th><th style="text-align:left">Anteil der Zeit</th><th>alle ' + verb + '</th><th>Ø gleichzeitig</th></tr></thead><tbody>' + list.map(function (x, i) {
+                var Tt = sum(x.a), n = x.r.n, avg = 0;
+                x.a.forEach(function (sec, k) { avg += k * sec; });
+                return '<tr><td>' + esc(x.r.label) + '<span class="sub">' + n + (n === 1 ? ' Ladepunkt' : ' Ladepunkte') + '</span></td><td style="width:52%"><span class="v2-bar2 v2-simb" style="margin:0;height:16px">' + x.a.map(function (sec, k) {
+                    return sec > 0 ? '<i class="hit nc" data-i="' + i + '" data-k="' + k + '" style="width:' + (sec / Tt * 100).toFixed(2) + '%;' + (k ? 'background:var(--v-acc);opacity:' + opK(k) : 'background:var(--v-lane)') + '"></i>' : '';
+                }).join('') + '</span></td><td>' + pct(x.a[n] / Tt) + '<span class="sub">' + fh(x.a[n]) + '</span></td><td>' + NF1.format(avg / Tt) + ' von ' + n + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+            hits(el, function (ds) {
+                var x = list[+ds.i], k = +ds.k, Tt = sum(x.a);
+                return '<b>' + esc(x.r.label) + '</b><div class="r"><span>' + (k === 0 ? 'alle frei' : k === x.r.n ? 'alle ' + k + ' ' + verb : k + ' von ' + x.r.n + ' ' + verb) + '</span><span>' + pct(x.a[k] / Tt) + '</span></div><div class="m">' + fh(x.a[k]) + ' von ' + fh(Tt) + '</div>';
+            });
+            var l = '<span><i style="background:var(--v-lane);box-shadow:inset 0 0 0 1px var(--v-base)"></i>0</span>';
+            for (var k = 1; k <= maxN; k++) l += '<span><i style="background:var(--v-acc);opacity:' + opK(k) + '"></i>' + k + '</span>';
+            lg.innerHTML = l + '<span>gleichzeitig ' + verb + '</span>';
         }
         function heat(el, rows, o, tipFn, click) {
             var Wd = W(el), L = o.L || 30, ch = 18, gap = 2, cw = (Wd - L) / 24, H = rows.length * (ch + gap) + 18;
@@ -479,23 +582,28 @@
         }
         // Tagesverlauf eines Wochentags aus der Heatmap (stündlich): belegt als Fläche, davon lädt aktiv
         function dayProfile(el, d, w) {
-            var b = d.heat.grid[w], l = d.heat.gridL ? d.heat.gridL[w] : null;
-            el.innerHTML = '<div class="v2-ch" style="margin-top:14px"><h4>' + WDL[w] + ' im Tagesverlauf</h4><span class="m">Ø Anteil der Ladepunkte je Stunde · <button type="button" class="v2-btn" style="padding:1px 8px" id="v2_hwx">schließen</button></span></div><div></div>' +
+            var five = !!(d.heat.grid5 && d.heat.grid5[w]), N = five ? 288 : 24, per = 1440 / N;
+            var b = five ? d.heat.grid5[w] : d.heat.grid[w], l = five ? (d.heat.gridL5 ? d.heat.gridL5[w] : null) : (d.heat.gridL ? d.heat.gridL[w] : null);
+            el.innerHTML = '<div class="v2-ch" style="margin-top:14px"><h4>' + WDL[w] + ' im Tagesverlauf</h4><span class="m">Ø Anteil der Ladepunkte je ' + (five ? '5 Minuten' : 'Stunde') + ' · <button type="button" class="v2-btn" style="padding:1px 8px" id="v2_hwx">schließen</button></span></div><div></div>' +
                 '<div class="v2-lg"><span><i style="background:var(--v-acc)"></i>lädt aktiv</span><span><i class="hh"></i>angesteckt, lädt nicht</span></div>';
             el.querySelector('#v2_hwx').onclick = function () { st.heatWd = null; render(); };
-            var box = el.children[1], Wd = W(box), H = 190, L = 40, R = 6, T = 8, B = 20, pw = Wd - L - R, ph = H - T - B, bw = pw / 24;
-            var y = function (v) { return T + ph - v * ph; };
+            var box = el.children[1], Wd = W(box), H = 190, L = 40, R = 6, T = 8, B = 20, pw = Wd - L - R, ph = H - T - B, bw = pw / N;
+            var y = function (v) { return T + ph - v * ph; }, tm = function (m) { return p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60); };
             var s = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" height="' + H + '"><defs>' + hatch('v2_dph') + '</defs>';
             [0, .25, .5, .75, 1].forEach(function (v) { s += '<line class="' + (v ? 'gl' : 'bl') + '" x1="' + L + '" x2="' + (L + pw) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + NF0.format(v * 100) + (v === 1 ? ' %' : '') + '</text>'; });
-            for (var h = 0; h < 24; h++) {
-                var x = L + h * bw + 1, w = bw - 2, bv = b[h] || 0, lv = l ? (l[h] || 0) : 0;
-                if (bv > 0) s += '<rect x="' + x + '" y="' + y(bv) + '" width="' + w + '" height="' + (y(lv) - y(bv)) + '" fill="url(#v2_dph)"/>';
-                if (lv > 0) s += '<rect x="' + x + '" y="' + y(lv) + '" width="' + w + '" height="' + (y(0) - y(lv)) + '" style="fill:var(--v-acc)"/>';
-                if (h % 3 === 0) s += '<text x="' + x + '" y="' + (H - 5) + '">' + h + '</text>';
-                s += '<rect class="hit nc" data-h="' + h + '" x="' + (L + h * bw) + '" y="' + T + '" width="' + bw + '" height="' + ph + '"/>';
+            for (var i = 0; i < N; i++) {
+                var x = L + i * bw, wd = five ? bw + 0.3 : bw - 2, bv = b[i] || 0, lv = l ? (l[i] || 0) : 0;
+                if (!five) x += 1;
+                if (bv > lv) s += '<rect x="' + x + '" y="' + y(bv) + '" width="' + wd + '" height="' + (y(lv) - y(bv)) + '" fill="url(#v2_dph)"/>';
+                if (lv > 0) s += '<rect x="' + x + '" y="' + y(lv) + '" width="' + wd + '" height="' + (y(0) - y(lv)) + '" style="fill:var(--v-acc)"/>';
+                if ((i * per) % 180 === 0) s += '<text x="' + (L + i * bw) + '" y="' + (H - 5) + '">' + (i * per / 60) + '</text>';
+                s += '<rect class="hit nc" data-i="' + i + '" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + ph + '"/>';
             }
             box.innerHTML = s + '</svg>';
-            hits(box, function (ds) { var h2 = +ds.h; return '<b>' + WDL[w] + ', ' + h2 + '–' + (h2 + 1) + ' Uhr</b><div class="r"><span>belegt</span><span>' + pct(b[h2]) + '</span></div>' + (l ? '<div class="r"><span>lädt aktiv</span><span>' + pct(l[h2]) + '</span></div><div class="r"><span>steckt ohne Laden</span><span>' + pct(Math.max(0, (b[h2] || 0) - (l[h2] || 0))) + '</span></div>' : ''); });
+            hits(box, function (ds) {
+                var i2 = +ds.i;
+                return '<b>' + WDL[w] + ', ' + tm(i2 * per) + '–' + tm((i2 + 1) * per) + ' Uhr</b><div class="r"><span>belegt</span><span>' + pct(b[i2]) + '</span></div>' + (l ? '<div class="r"><span>lädt aktiv</span><span>' + pct(l[i2]) + '</span></div><div class="r"><span>steckt ohne Laden</span><span>' + pct(Math.max(0, (b[i2] || 0) - (l[i2] || 0))) + '</span></div>' : '');
+            });
         }
 
         // =====================================================================
@@ -544,7 +652,63 @@
                 if (lastP && (lastP.day || lastP.s) != null) { dayOpen = true; day = null; ask('Day', { scope: view.scope, day: lastP.day || lastP.s }); }
             }
             if (dayOpen) dayCard(g);
-            soon(g, '<b>Mit dem nächsten Update:</b> Lastdauerlinie (wie lange welche Leistung anlag) und zu welcher Uhrzeit das ' + esc(lim) + ' erreicht wird.');
+            durationCard(g, d);
+            limitHourCard(g, d);
+        }
+        // Lastdauerlinie: wie viele Stunden mindestens welche Leistung anlag
+        function durationCard(g, d) {
+            var all = d.scope.level === 'all', lim = limLabel(d);
+            var c = card(g, 'c7', '<div class="v2-ch"><h4>Lastdauerlinie</h4><span class="m">' + (all ? 'gleichzeitige Summe aller Standorte' : esc(d.scope.crumbs[d.scope.crumbs.length - 1].l)) + '</span></div>' +
+                '<p class="v2-expl">Wie viele Stunden im Zeitraum mindestens welche Leistung anlag, von der höchsten abwärts sortiert.</p><div></div><div class="v2-kv"></div>');
+            var x = need('Duration'), box = c.children[2];
+            if (!x) { box.innerHTML = loading(); return; }
+            if (x.none || !x.pts.length || !(x.max > 0.05)) { box.innerHTML = '<div class="v2-empty">Keine Leistungswerte im Zeitraum.</div>'; return; }
+            var lk = x.limitKw, xmax = Math.min(x.hours, Math.max(x.hCharge * 1.15, x.pts[0][0] * 2, 0.5));
+            var Wd = W(box), H = 220, L = 46, R = lk ? 78 : 10, T = 12, B = 22, pw = Wd - L - R, ph = H - T - B;
+            var ymax = niceMax(Math.max(x.max, lk || 0) * 1.08), yy = function (v) { return T + ph - v / ymax * ph; }, xx = function (h) { return L + Math.min(h, xmax) / xmax * pw; };
+            var pts = [[0, x.max]].concat(x.pts.filter(function (p) { return p[0] <= xmax; }));
+            var at = function (h) { for (var i = 0; i < pts.length; i++) if (pts[i][0] >= h) return pts[i][1]; return pts[pts.length - 1][1]; };
+            var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + xx(p[0]).toFixed(1) + ',' + yy(p[1]).toFixed(1); }).join('');
+            var s = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" height="' + H + '">' + yAxis(L, R, Wd, yy, ymax, 'kW');
+            if (lk && x.hLimit > 0) s += '<rect x="' + L + '" y="' + T + '" width="' + (xx(x.hLimit) - L) + '" height="' + ph + '" style="fill:var(--v-lim-wash)"/>';
+            s += '<path d="' + line + 'L' + xx(pts[pts.length - 1][0]).toFixed(1) + ',' + yy(0) + 'L' + L + ',' + yy(0) + 'Z" style="fill:var(--v-acc-wash)"/><path d="' + line + '" style="fill:none;stroke:var(--v-acc);stroke-width:2"/>';
+            if (lk) { var by = yy(lk); s += '<line class="bud" x1="' + L + '" x2="' + (L + pw) + '" y1="' + by + '" y2="' + by + '"/><text class="budt" x="' + (L + pw + 6) + '" y="' + (by + 4) + '">' + esc(lim) + '</text><text x="' + (L + pw + 6) + '" y="' + (by + 17) + '">' + NF1.format(lk) + ' kW</text>'; }
+            var stp = tickStep(xmax);
+            for (var t = 0; t <= xmax + 1e-9; t += stp) s += '<text x="' + xx(t) + '" y="' + (H - 5) + '" text-anchor="' + (t ? 'middle' : 'start') + '">' + (stp >= 1 ? NF0.format(t) : NF1.format(t)) + (t + stp > xmax + 1e-9 ? ' h' : '') + '</text>';
+            s += '<line class="xh" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/>';
+            box.innerHTML = s + '</svg>';
+            var svg = box.firstChild, xh = svg.querySelector('.xh');
+            box.onmousemove = function (ev) {
+                var rb = svg.getBoundingClientRect(), sx = (ev.clientX - rb.left) * Wd / rb.width;
+                if (sx < L || sx > L + pw) { xh.setAttribute('visibility', 'hidden'); hideTip(); return; }
+                var h = (sx - L) / pw * xmax, v = at(h);
+                xh.setAttribute('x1', sx); xh.setAttribute('x2', sx); xh.setAttribute('visibility', 'visible');
+                placeTip(ev, '<b>' + (h < 1 ? fmin(h * 60) : NF1.format(h) + ' h') + ' lang mindestens ' + NF1.format(v) + ' kW</b>' + (lk ? '<div class="r"><span>vom ' + esc(lim) + '</span><span>' + pct(v / lk) + '</span></div>' : '') + '<div class="m">' + pct(h / x.hours) + ' des Zeitraums</div>');
+            };
+            box.onmouseleave = function () { xh.setAttribute('visibility', 'hidden'); hideTip(); };
+            c.children[3].innerHTML = '<div><span>Geladen (ab 0,1 kW)</span><b>' + NF1.format(x.hCharge) + ' h von ' + NF0.format(x.hours) + ' h' + (x.avgCharge ? ' · Ø ' + NF1.format(x.avgCharge) + ' kW' : '') + '</b></div>' +
+                (lk ? '<div><span>am ' + esc(lim) + '</span><b>' + (x.hLimit ? NF1.format(x.hLimit) + ' h' : 'nie') + '</b></div><div><span>über der Hälfte des ' + esc(lim) + 's</span><b>' + NF1.format(x.hHalf) + ' h</b></div>' : '') +
+                '<div><span>Werte</span><b>' + (x.step === 60 ? 'je Minute' : 'Höchstwert je 5 Minuten') + '</b></div>' +
+                (xmax < x.hours ? '<p class="v2-expl" style="margin:4px 0 0">Achse bis kurz nach dem Ende der Ladezeit, in den übrigen ' + NF0.format(x.hours - xmax) + ' h lag keine Leistung an.</p>' : '');
+        }
+        // Zu welcher Uhrzeit das Limit erreicht wird: Ø Minuten je Tag und Stunde
+        function limitHourCard(g, d) {
+            var all = d.scope.level === 'all', lim = limLabel(d), lh = d.limitHours || { by: [], days: 0 }, days = Math.max(1, lh.days);
+            var c = card(g, 'c5', '<div class="v2-ch"><h4>Uhrzeit am ' + esc(lim) + '</h4><span class="m">Ø Minuten je Tag</span></div><p class="v2-expl">Zu welcher Uhrzeit das ' + esc(lim) + ' erreicht wird' + (all ? ', je Standort gestapelt' : '') + '.</p><div></div><div class="v2-lg"></div>');
+            var by = lh.by.filter(function (x) { return sum(x.h) > 0; }), box = c.children[2];
+            if (!lh.by.length) { box.innerHTML = '<div class="v2-empty">' + (!all && !d.scope.limitKw ? 'Ohne ' + esc(lim) + ' gibt es keine Zeiten am Limit.' : 'Für die Auswahl gibt es keine Zeiten am ' + esc(lim) + '.') + '</div>'; return; }
+            if (!by.length) { box.innerHTML = '<div class="v2-empty">Im Zeitraum nie am ' + esc(lim) + '.</div>'; return; }
+            var hrs = []; for (var hh = 0; hh < 24; hh++) hrs.push({ x: String(hh), h: hh, s: null });
+            bucketBars(box, hrs, {
+                h: 200, unit: 'min',
+                stack: function (it) { return by.map(function (x) { return [x.h[it.h] / 60 / days, all ? ser(x.slot) : 'var(--v-lim)']; }); },
+                tip: function (it) {
+                    var tot = sum(by.map(function (x) { return x.h[it.h]; })), h = '<b>' + it.h + '–' + (it.h + 1) + ' Uhr</b><div class="r"><span>Ø je Tag</span><span>' + fmin(tot / 60 / days) + '</span></div><div class="r"><span>im Zeitraum</span><span>' + fmin(tot / 60) + '</span></div>';
+                    if (all) by.filter(function (x) { return x.h[it.h] > 0; }).forEach(function (x) { h += '<div class="r"><span><i style="background:' + ser(x.slot) + '"></i>' + esc(x.label) + '</span><span>' + fmin(x.h[it.h] / 60) + '</span></div>'; });
+                    return h;
+                }
+            });
+            c.children[3].innerHTML = (all ? by.map(function (x) { return '<span><i style="background:' + ser(x.slot) + '"></i>' + esc(x.label) + '</span>'; }).join('') : '<span><i style="background:var(--v-lim)"></i>am ' + esc(lim) + '</span>') + '<span>über ' + lh.days + ' Tage</span>';
         }
         function dayCard(g) {
             var c = day;
@@ -646,7 +810,46 @@
             if (rows.length) card(g, '', '<div class="v2-ch"><h4>Ladevorgänge je ' + (d.scope.level === 'all' ? 'Standort' : 'Ladepunkt') + '</h4></div><div class="v2-tbl"><table style="min-width:0"><thead><tr><th></th><th>Vorgänge</th><th>Ø Energie</th><th>Ø Standzeit</th></tr></thead><tbody>' + rows.map(function (r) {
                 return '<tr' + (r.drill ? ' data-drill="' + esc(r.drill) + '"' : '') + '><td>' + esc(r.label) + '</td><td>' + r.ses + '<span class="v2-tbar"><i style="width:' + (r.ses / mx * 100).toFixed(1) + '%;background:var(--v-acc)"></i></span></td><td>' + kwh(r.avgKwh) + ' kWh</td><td>' + durH(r.avgDur) + '</td></tr>';
             }).join('') + '</tbody></table></div>');
-            soon(g, '<b>Mit dem nächsten Update:</b> Liste aller Ladevorgänge (Beginn, Ende, Energie, Ladezeit, Standzeit ohne Laden, gedrosselt ja/nein) sowie Verteilungen von Ankunftszeit, Energie und Standzeit.');
+            var sx = need('Sessions');
+            var cL = card(g, '', '<div class="v2-ch"><h4>Liste der Ladevorgänge</h4><span class="m"></span></div><div></div>');
+            if (!sx) { cL.children[1].innerHTML = loading(); return; }
+            if (sx.none || !sx.total) { cL.children[1].innerHTML = '<div class="v2-empty">Keine Ladevorgänge im Zeitraum.</div>'; return; }
+            cL.children[0].children[1].textContent = (sx.total > sx.list.length ? 'neueste ' + sx.list.length + ' von ' + sx.total + ', alle im Export' : sx.total + (sx.total === 1 ? ' Vorgang' : ' Vorgänge')) +
+                (sx.hasLimit ? ' · ' + sx.throttled + ' gedrosselt' : '') + ' · Zeile anklicken: Lastverlauf';
+            sesTable(cL.children[1], sx, true, st.sesSort);
+            distCards(g, sx);
+        }
+        function sesLabel(lvl, x) { return lvl === 'all' ? x.siteName + ' · ' + x.saeuleName + ' · ' + x.name : lvl === 'site' ? x.saeuleName + ' · ' + x.name : x.name; }
+        // Tabelle der Ladevorgänge (sortierbar); Zeile = Lastverlauf des Tages
+        function sesTable(el, sx, showPt, so) {
+            var lvl = sx.level;
+            var cols = (showPt ? [{ k: 'pt', l: 'Ladepunkt' }] : []).concat([{ k: 's', l: 'Beginn' }, { k: 'e', l: 'Ende' }, { k: 'kwh', l: 'Energie' }, { k: 'dur', l: 'Standzeit' }, { k: 'load', l: 'lädt' }, { k: 'idle', l: 'steht ohne Laden' }, { k: 'thr', l: 'gedrosselt', t: 'Zeit am Budget des Standorts oder am Säulen-Limit, während dieser Ladepunkt geladen hat' }]);
+            var val = function (x, k) { return k === 'dur' ? (x.e == null ? null : x.e - x.s) : k === 'idle' && x.e == null ? null : x[k]; };
+            var rows = sx.list.slice().sort(function (a, b) {
+                if (so.col === 'pt') return so.dir * sesLabel(lvl, a).localeCompare(sesLabel(lvl, b));
+                var p = val(a, so.col), q2 = val(b, so.col); return so.dir * ((p == null ? -1 : p) - (q2 == null ? -1 : q2));
+            });
+            el.innerHTML = '<div class="v2-tbl" style="max-height:440px;overflow:auto"><table><thead><tr>' + cols.map(function (cc) {
+                var on = so.col === cc.k; return '<th data-k="' + cc.k + '"' + (cc.t ? ' title="' + esc(cc.t) + '"' : '') + (on ? ' aria-sort="' + (so.dir < 0 ? 'descending' : 'ascending') + '"' : '') + '>' + cc.l + (on ? (so.dir < 0 ? ' ↓' : ' ↑') : '') + '</th>';
+            }).join('') + '</tr></thead><tbody>' + rows.map(function (x) {
+                var dur = val(x, 'dur'), same = x.e != null && dmy(x.s) === dmy(x.e);
+                return '<tr data-day="' + x.s + '" tabindex="0">' + (showPt ? '<td>' + esc(sesLabel(lvl, x)) + '</td>' : '') +
+                    '<td' + (showPt ? '' : ' style="text-align:left"') + '>' + WD[wdOf(x.s)] + ' ' + dm(x.s) + ' ' + hm(x.s) + '</td><td>' + (x.e == null ? '<span class="v2-pill" style="background:var(--v-acc-wash);color:var(--v-acc)">läuft</span>' : (same ? '' : dm(x.e) + ' ') + hm(x.e)) + '</td>' +
+                    '<td>' + (x.kwh == null ? '–' : kwh(x.kwh) + ' kWh') + '</td><td>' + (dur == null ? '–' : fmin(dur / 60)) + '</td><td>' + (x.load == null ? '–' : fmin(x.load / 60)) + '</td><td>' + (val(x, 'idle') == null ? '–' : fmin(x.idle / 60)) + '</td>' +
+                    '<td>' + (x.thr == null ? '–' : x.thr >= 60 ? '<span class="v2-pill">▲ ' + fmin(x.thr / 60) + '</span>' : 'nein') + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+            el.querySelectorAll('th').forEach(function (th) { th.onclick = function (e) { e.stopPropagation(); var k = th.getAttribute('data-k'); if (so.col === k) so.dir = -so.dir; else { so.col = k; so.dir = k === 'pt' ? 1 : -1; } render(); }; });
+        }
+        // Verteilungen über alle Ladevorgänge des Zeitraums
+        function distCards(g, sx) {
+            var D = sx.dist, closed = sum(D.dur), rng = function (b, i, u) { return i === 0 ? 'unter ' + b[0] + ' ' + u : i === b.length ? 'ab ' + b[b.length - 1] + ' ' + u : b[i - 1] + '–' + b[i] + ' ' + u; };
+            var short = function (b, i) { return i === 0 ? '<' + b[0] : i === b.length ? '≥' + b[b.length - 1] : b[i - 1] + '–' + b[i]; };
+            var c1 = card(g, 'c4', '<div class="v2-ch"><h4>Ankunft</h4><span class="m">Beginn je Uhrzeit</span></div><div></div>');
+            bucketBarsSimple(c1.children[1], D.arrive.map(function (v, h) { return { x: h % 3 ? '' : String(h), h: h, v: v }; }), '', function (it) { return '<b>' + it.h + '–' + (it.h + 1) + ' Uhr</b>' + it.v + (it.v === 1 ? ' Ladevorgang' : ' Ladevorgänge') + ' · ' + pct(it.v / sx.total); });
+            var c2 = card(g, 'c4', '<div class="v2-ch"><h4>Energie je Vorgang</h4><span class="m">abgeschlossene Vorgänge</span></div><div></div>');
+            bucketBarsSimple(c2.children[1], D.kwh.map(function (v, i) { return { x: short(D.kwhBins, i), t: rng(D.kwhBins, i, 'kWh'), v: v }; }), '', function (it) { return '<b>' + it.t + '</b>' + it.v + (it.v === 1 ? ' Ladevorgang' : ' Ladevorgänge') + ' · ' + pct(closed ? it.v / closed : null); });
+            var c3 = card(g, 'c4', '<div class="v2-ch"><h4>Standzeit</h4><span class="m">vom Anstecken bis zum Abstecken</span></div><div></div>');
+            bucketBarsSimple(c3.children[1], D.dur.map(function (v, i) { return { x: short(D.durBins, i) + ' h', t: rng(D.durBins, i, 'h'), v: v }; }), '', function (it) { return '<b>' + it.t + '</b>' + it.v + (it.v === 1 ? ' Ladevorgang' : ' Ladevorgänge') + ' · ' + pct(closed ? it.v / closed : null); });
         }
 
         // =====================================================================
@@ -658,16 +861,46 @@
             var rows = d.rows.map(function (r) { var o = Object.assign({}, r); o.share = r.kwh / T; return o; });
             rows.sort(function (a, b) { if (s.col === 'label') return s.dir * a.label.localeCompare(b.label); var x = a[s.col], y = b[s.col]; return s.dir * ((x == null ? -1 : x) - (y == null ? -1 : y)); });
             var mx = Math.max.apply(null, rows.map(function (r) { return r.kwh; }).concat([0.001])), k = d.kpi;
-            var c = card(g, '', '<div class="v2-ch"><h4>' + (all ? 'Standorte' : 'Ladepunkte') + '</h4><span class="m">' + (all || d.scope.level === 'site' ? 'Zeile anklicken: ' + (all ? 'Standort' : 'Säule') + ' öffnen · ' : '') + 'Spaltenkopf: sortieren</span></div><div class="v2-tbl"><table><thead><tr>' + cols.map(function (cc) {
+            var c = card(g, '', '<div class="v2-ch"><h4>' + (all ? 'Standorte' : 'Ladepunkte') + '</h4><span class="m">Zeile anklicken: ' + (all ? 'Standort öffnen' : 'Details') + ' · Spaltenkopf: sortieren</span></div><div class="v2-tbl"><table><thead><tr>' + cols.map(function (cc) {
                 var on = s.col === cc.k; return '<th data-k="' + cc.k + '"' + (on ? ' aria-sort="' + (s.dir < 0 ? 'descending' : 'ascending') + '"' : '') + '>' + cc.l + (on ? (s.dir < 0 ? ' ↓' : ' ↑') : '') + '</th>';
             }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
                 var l = r.load == null ? 0 : r.load;
-                return '<tr' + (r.drill ? ' data-drill="' + esc(r.drill) + '" tabindex="0"' : '') + '><td><b>' + esc(r.label) + '</b>' + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') + '</td><td>' + kwh(r.kwh) + ' kWh<span class="v2-tbar"><i style="width:' + (r.kwh / mx * 100).toFixed(1) + '%;background:var(--v-acc)"></i></span></td><td>' + pct(r.share) + '</td><td>' + (r.ses == null ? '–' : r.ses) + '</td><td>' + kwh(r.avgKwh) + '</td><td>' + durH(r.avgDur) + '</td>' +
-                    '<td>' + pct(r.occ) + (r.occ == null ? '' : '<span class="v2-tbar"><i style="width:' + (l * 100).toFixed(1) + '%;background:var(--v-acc)"></i><i class="v2-h" style="width:' + (Math.max(0, r.occ - l) * 100).toFixed(1) + '%"></i></span>') + '</td></tr>';
+                var open = r.pt && st.ptOpen === r.pt;
+                return '<tr' + (r.pt ? ' data-pt="' + esc(r.pt) + '" tabindex="0"' + (open ? ' class="v2-open" aria-expanded="true"' : ' aria-expanded="false"') : r.drill ? ' data-drill="' + esc(r.drill) + '" tabindex="0"' : '') + '><td><b>' + (r.pt ? (open ? '▾ ' : '▸ ') : '') + esc(r.label) + '</b>' + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') + '</td><td>' + kwh(r.kwh) + ' kWh<span class="v2-tbar"><i style="width:' + (r.kwh / mx * 100).toFixed(1) + '%;background:var(--v-acc)"></i></span></td><td>' + pct(r.share) + '</td><td>' + (r.ses == null ? '–' : r.ses) + '</td><td>' + kwh(r.avgKwh) + '</td><td>' + durH(r.avgDur) + '</td>' +
+                    '<td>' + pct(r.occ) + (r.occ == null ? '' : '<span class="v2-tbar"><i style="width:' + (l * 100).toFixed(1) + '%;background:var(--v-acc)"></i><i class="v2-h" style="width:' + (Math.max(0, r.occ - l) * 100).toFixed(1) + '%"></i></span>') + '</td></tr>' +
+                    (open ? '<tr class="v2-det"><td colspan="' + cols.length + '"><div id="v2_ptdet"></div></td></tr>' : '');
             }).join('') + '</tbody><tfoot><tr><td>Summe</td><td>' + kwh(T) + ' kWh</td><td>100 %</td><td>' + (k.ses == null ? '–' : k.ses) + '</td><td>' + kwh(k.avgKwh) + '</td><td>' + durH(k.avgDur) + '</td><td>' + pct(k.occ) + '</td></tr></tfoot></table></div>' +
                 '<div class="v2-lg"><span>Auslastung:</span><span><i style="background:var(--v-acc)"></i>lädt aktiv</span><span><i class="hh"></i>angesteckt, lädt nicht</span></div>');
             c.querySelectorAll('th').forEach(function (th) { th.onclick = function (e) { e.stopPropagation(); var kk = th.getAttribute('data-k'); if (s.col === kk) s.dir = -s.dir; else { s.col = kk; s.dir = kk === 'label' ? 1 : -1; } render(); }; });
-            soon(g, '<b>Mit dem nächsten Update:</b> Ladepunkt anklicken für Details: Belegungskalender (jeder Tag von 0 bis 24 Uhr), Ladevorgänge und Mini-Verlauf je Ladepunkt.');
+            var openRow = d.rows.filter(function (r) { return r.pt && r.pt === st.ptOpen; })[0];
+            if (openRow) pointDetail($('v2_ptdet'), d, openRow);
+        }
+        // Details eines Ladepunkts: Energie im Zeitraum, Belegungskalender, seine Ladevorgänge
+        function pointDetail(el, d, r) {
+            var x = need('Point', { pt: r.pt }, '|' + r.pt);
+            if (!x) { el.innerHTML = loading(); return; }
+            if (x.none) { el.innerHTML = '<div class="v2-empty">Für diesen Ladepunkt gibt es keine Details.</div>'; return; }
+            var mode = d.heat.gridL ? st.heat : 'b', tot = sum(x.energy.map(function (e) { return e.kwh; }));
+            el.innerHTML = '<div class="v2-ch"><h4>' + esc(x.label) + '</h4><div class="v2-ctl">' + (d.scope.level === 'site' && r.saeule ? '<button type="button" class="v2-btn" data-scope="' + esc(r.saeule) + '">Säule öffnen</button>' : '') +
+                '<button type="button" class="v2-x" id="v2_ptx" title="Schließen">×</button></div></div><div class="v2-grid">' +
+                '<section class="v2-card c5"><div class="v2-ch"><h4>' + (x.unit === 'Tag' ? 'Energie je Tag' : 'Energie je Monat') + '</h4><span class="m">' + kwh(tot) + ' kWh im Zeitraum</span></div><div></div></section>' +
+                '<section class="v2-card c7"><div class="v2-ch"><h4>Belegungskalender</h4><div class="v2-seg" id="v2_pthm"><button type="button" data-h="b" aria-pressed="' + (mode === 'b') + '">Belegt</button><button type="button" data-h="l" aria-pressed="' + (mode === 'l') + '"' + (d.heat.gridL ? '' : ' disabled') + '>Lädt aktiv</button></div></div><div></div><div class="v2-lg">' + ramp(mode === 'l' ? 'lädt aktiv' : 'belegt') + '</div></section>' +
+                '<section class="v2-card"><div class="v2-ch"><h4>Ladevorgänge</h4><span class="m"></span></div><div></div></section></div>';
+            $('v2_ptx').onclick = function (e) { e.stopPropagation(); st.ptOpen = null; render(); };
+            el.querySelectorAll('#v2_pthm button').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); st.heat = b.getAttribute('data-h'); render(); }; });
+            var secs = el.querySelectorAll('.v2-card');
+            bucketBars(secs[0].children[1], x.energy, {
+                h: 140, unit: 'kWh', stack: function (e) { return [[e.kwh, 'var(--v-acc)']]; },
+                tip: function (e) { return '<b>' + esc(e.t) + '</b>' + (e.future ? '<div class="m">liegt in der Zukunft</div>' : e.nodata ? '<div class="m">keine Daten</div>' : '<div class="r"><span>Energie</span><span>' + kwh(e.kwh) + ' kWh</span></div>'); }
+            });
+            if (x.cal.days.length && x.cal.days.some(function (q2) { return q2.b != null; })) calendar(secs[1].children[1], x.cal, mode);
+            else secs[1].children[1].innerHTML = '<div class="v2-empty">Belegung gibt es erst ab ' + dmy(d.source.setup) + '.</div>';
+            var sx = x.ses;
+            if (!sx || !sx.total) secs[2].children[1].innerHTML = '<div class="v2-empty">Keine Ladevorgänge im Zeitraum.</div>';
+            else {
+                secs[2].children[0].children[1].textContent = (sx.total > sx.list.length ? 'neueste ' + sx.list.length + ' von ' + sx.total : sx.total + (sx.total === 1 ? ' Vorgang' : ' Vorgänge')) + (sx.hasLimit ? ' · ' + sx.throttled + ' gedrosselt' : '') + ' · Zeile anklicken: Lastverlauf';
+                sesTable(secs[2].children[1], sx, false, st.ptSesSort);
+            }
         }
 
         // ---------- Bedienung ----------
@@ -684,9 +917,15 @@
         });
         root.addEventListener('click', function (e) {
             var b = e.target.closest('[data-scope]'); if (b && root.contains(b)) { setView({ scope: b.getAttribute('data-scope') }); return; }
-            var tr = e.target.closest('tr[data-drill]'); if (tr && root.contains(tr)) { setView({ scope: tr.getAttribute('data-drill') }); }
+            rowAct(e.target);
         });
-        root.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; var tr = e.target.closest && e.target.closest('tr[data-drill]'); if (tr) setView({ scope: tr.getAttribute('data-drill') }); });
+        function rowAct(t) {
+            var tr = t.closest && t.closest('tr[data-pt], tr[data-day], tr[data-drill]'); if (!tr || !root.contains(tr)) return;
+            if (tr.hasAttribute('data-pt')) { var id = tr.getAttribute('data-pt'); st.ptOpen = st.ptOpen === id ? null : id; render(); }
+            else if (tr.hasAttribute('data-day')) askDay(+tr.getAttribute('data-day'));
+            else setView({ scope: tr.getAttribute('data-drill') });
+        }
+        root.addEventListener('keydown', function (e) { if (e.key === 'Enter') rowAct(e.target); });
         var pend = false, lastW = 0;
         function redraw() { if (!data || root.clientWidth === 0) return; if (Math.abs(root.clientWidth - lastW) < 2) return; lastW = root.clientWidth; render(); }
         try { new ResizeObserver(function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; redraw(); }); }).observe(root); } catch (e) { window.addEventListener('resize', redraw); }
@@ -696,7 +935,7 @@
             depth = depth || 0; if (depth > 3) return null;
             if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return null; } return parse(m, depth + 1); }
             if (!m || typeof m !== 'object') return null;
-            if (m.ev === 'report' || m.ev === 'csv' || m.ev === 'day') return m;
+            if (['report', 'csv', 'day', 'hours', 'duration', 'sessions', 'point'].indexOf(m.ev) >= 0) return m;
             var keys = ['data', 'value', 'payload'];
             for (var i = 0; i < keys.length; i++) if (m[keys[i]] !== undefined) return parse(m[keys[i]], depth + 1);
             return null;
@@ -704,6 +943,13 @@
         function onMessage(raw) {
             var m = parse(raw);
             if (!m || !m.cid || m.cid !== cid) return;
+            if (['hours', 'duration', 'sessions', 'point'].indexOf(m.ev) >= 0) {
+                var k = xpend[m.ev];
+                extra[m.ev] = m.data || { key: k, none: true };
+                if (k === extra[m.ev].key) delete xpend[m.ev];
+                if (data) render();
+                return;
+            }
             root.classList.remove('busy');
             if (m.ev === 'report' && m.data && Array.isArray(m.data.energy)) {
                 data = m.data; view = { type: m.data.type, off: m.data.off, scope: m.data.scope.value };

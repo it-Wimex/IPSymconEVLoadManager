@@ -3,6 +3,7 @@
 require_once __DIR__ . '/lib/EVPeriod.php';
 require_once __DIR__ . '/lib/EVStats.php';
 require_once __DIR__ . '/lib/EVReport.php';
+require_once __DIR__ . '/lib/EVDetail.php';
 require_once __DIR__ . '/lib/EVArchiveReader.php';
 require_once __DIR__ . '/lib/EVTile.php';
 
@@ -645,8 +646,27 @@ class EVAnalytics extends IPSModule
                 $day = EVReport::Day($this->ReadJson('Sites'), new EVArchiveReader($this->ArchiveID()), $scope, (int) ($v['day'] ?? 0), time());
                 $this->UpdateVisualizationValue(json_encode(['ev' => 'day', 'cid' => $cid, 'data' => $day]));
                 return;
+            case 'Hours':
+            case 'Duration':
+            case 'Sessions':
+            case 'Point':
+                // Teile, die die Kachel erst bei Bedarf abfragt (Energie je Uhrzeit, Lastdauerlinie, Ladevorgänge, Ladepunkt)
+                $reader = new EVArchiveReader($this->ArchiveID());
+                $sites = $this->ReadJson('Sites');
+                $now = time();
+                if ($Ident === 'Hours') {
+                    $res = EVDetail::Hours($sites, $reader, $type, $off, $scope, $now);
+                } elseif ($Ident === 'Duration') {
+                    $res = EVDetail::Duration($sites, $reader, $type, $off, $scope, $now);
+                } elseif ($Ident === 'Sessions') {
+                    $res = EVDetail::Sessions($sites, $reader, $type, $off, $scope, $now);
+                } else {
+                    $res = EVDetail::Point($sites, $reader, $type, $off, $scope, $now, (string) ($v['pt'] ?? ''));
+                }
+                $this->UpdateVisualizationValue(json_encode(['ev' => strtolower($Ident), 'cid' => $cid, 'data' => $res]));
+                return;
             case 'Csv':
-                $mode = ($v['mode'] ?? '') === 'verlauf' ? 'verlauf' : 'summen';
+                $mode = in_array($v['mode'] ?? '', ['verlauf', 'vorgaenge'], true) ? $v['mode'] : 'summen';
                 $csv = $this->Locked(function () use ($type, $off, $scope, $mode) {
                     return $this->MakeCsv($type, $off, $scope, $mode);
                 }) ?? ['ev' => 'csv', 'error' => 'Die Auswertung ist gerade beschäftigt, bitte gleich noch einmal.'];

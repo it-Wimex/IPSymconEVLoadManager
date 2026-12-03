@@ -29,7 +29,7 @@ function loadSim(string $file)
     eval('namespace Sim; ' . $code);
 }
 foreach (['EVDataCollector/lib/EVCounter.php', 'EVDataCollector/lib/EVSource.php', 'EVDataCollector/lib/EVMinute.php',
-    'EVAnalytics/lib/EVPeriod.php', 'EVAnalytics/lib/EVStats.php', 'EVAnalytics/lib/EVReport.php', 'EVAnalytics/lib/EVArchiveReader.php', 'EVAnalytics/lib/EVTile.php',
+    'EVAnalytics/lib/EVPeriod.php', 'EVAnalytics/lib/EVStats.php', 'EVAnalytics/lib/EVReport.php', 'EVAnalytics/lib/EVDetail.php', 'EVAnalytics/lib/EVArchiveReader.php', 'EVAnalytics/lib/EVTile.php',
     'EVAnalytics/module.php', 'EVSiteLive/module.php', 'EVDataCollector/module.php'] as $f) {
     loadSim($root . '/' . $f);
 }

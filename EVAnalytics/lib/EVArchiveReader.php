@@ -60,6 +60,28 @@ final class EVArchiveReader
         return $out;
     }
 
+    /** Energie je Stunde [Stundenbeginn => kWh] aus der Stundenaggregation des Zählers (Summe der Zuwächse in "Avg") */
+    public function HourlyEnergy(int $varE, int $from, int $to): array
+    {
+        if (!$this->ac || $varE <= 0 || !IPS_VariableExists($varE) || $to <= $from) {
+            return [];
+        }
+        $out = [];
+        // höchstens 10.000 Zeilen je Abfrage: in Abschnitten von 300 Tagen
+        for ($a = $from; $a < $to; $a += 300 * 86400) {
+            $b = min($to, $a + 300 * 86400);
+            $rows = @AC_GetAggregatedValues($this->ac, $varE, 0 /* Stunde */, $a, $b - 1, 0);
+            foreach (is_array($rows) ? $rows : [] as $r) {
+                $t = (int) $r['TimeStamp'];
+                if ($t >= $from - 3599 && $t < $to && isset($r['Avg'])) {
+                    $out[$t] = (float) $r['Avg'];
+                }
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
     /** Geloggte Ja/Nein-Werte aufsteigend */
     public function Logged(int $varB, int $from, int $to): array
     {

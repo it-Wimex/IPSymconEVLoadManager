@@ -128,6 +128,25 @@ eine Saeule.
   Zusammengesetzt wird die Kachel in `lib/EVTile.php`. Im Tab Leistung & Budget geht der
   Lastverlauf gleich mit auf (letzter Tag im Zeitraum, an dem geladen wurde), auch bei
   „Alle Standorte“; Klick auf einen Balken oder ‹ › waehlt einen anderen Tag.
+- Weitere Auswertungen der neuen Ansicht (seit 1.4):
+  - Energie: **Energie je Uhrzeit** als Anteil an der Energie im Zeitraum (Stundenaggregation der Zaehler).
+  - Belegung: **Kalender** (Woche/Monat: jeder Tag eine Zeile mit 24 Stunden, Jahr: ein Kaestchen je Tag),
+    **Gleichzeitigkeit** (Zeitanteil mit 0, 1, 2 … gleichzeitig belegten bzw. ladenden Ladepunkten,
+    Geschaeftszeiten oder rund um die Uhr; je Standort bzw. Standort gesamt und je Saeule) und der
+    Tagesverlauf eines Wochentags in 5-Minuten-Schritten.
+  - Leistung & Budget: **Lastdauerlinie** (Woche/Monat aus Minutenwerten, Jahr aus dem Hoechstwert je
+    5 Minuten; bei „Alle Standorte“ die gleichzeitige Summe ohne Budget) und **Uhrzeit am Budget**
+    (Ø Minuten am Budget je Stunde des Tages, bei allen Standorten je Standort gestapelt).
+  - Ladevorgaenge: **Liste** der neuesten 200 Vorgaenge im Zeitraum (Beginn, Ende, Energie, Standzeit,
+    laedt, steht ohne Laden, gedrosselt) und Verteilungen von Ankunft, Energie und Standzeit. Ein Vorgang
+    reicht vom Anstecken bis zum Abstecken und zaehlt zu dem Zeitraum, in dem er beginnt. Die Energie kommt
+    aus dem Zaehlerzuwachs je Stunde, verteilt nach der Ladezeit in dieser Stunde. „Gedrosselt“ = Minuten,
+    in denen der Standort am Budget oder die Saeule am Limit war, waehrend dieser Ladepunkt geladen hat.
+    Alle Vorgaenge gibt es im Export „Ladevorgaenge“.
+  - Ladepunkte: Zeile anklicken klappt die Details auf (Energie im Zeitraum, Belegungskalender, seine
+    Ladevorgaenge); „Saeule oeffnen“ wechselt wie bisher zur Saeule.
+  - Diese Teile holt die Kachel erst, wenn der Tab offen ist (`EVAW`-Aktionen `Hours`, `Duration`,
+    `Sessions`, `Point`); Rechnung in `lib/EVDetail.php`.
 - Zaehlervariablen ignorieren Nullwerte zwischen zwei Staenden (AC_SetCounterIgnoreZeros).
   Die beim Anlegen geloggte 0 ganz vorne zaehlt Symcon trotzdem als Startwert; sie wird vor
   der Neuaggregation geloescht (siehe unten).

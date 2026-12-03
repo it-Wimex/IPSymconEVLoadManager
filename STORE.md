@@ -25,15 +25,25 @@ Enthaltene Module:
   ChargePilot per Modbus. Er führt geprüfte Zähler und liefert jede Minute an die
   Auswertung, auf demselben Symcon oder per WebHook an eine Zentrale. Nach Ausfällen liefert
   er nach.
-- **EV Auswertung:** zeigt Energie, Ladevorgänge, Belegung und aktive Ladezeit mit Heatmap.
-  Dazu kommen Leistungsspitzen gegen Budget mit Lastverlauf je Tag und ein CSV-Export. Das
-  geht für alle Standorte, einen Standort oder eine Wallbox.
+- **EV Auswertung:** zeigt Energie (auch je Uhrzeit), Ladevorgänge als Liste mit Verteilungen,
+  Belegung und aktive Ladezeit mit Heatmap, Kalender und Gleichzeitigkeit. Dazu kommen
+  Leistungsspitzen gegen Budget mit Lastverlauf je Tag, Lastdauerlinie und ein CSV-Export. Das
+  geht für alle Standorte, einen Standort oder eine Wallbox, mit Details je Ladepunkt.
 - **EV Standort live:** Live-Kachel eines entfernten Standorts in der Zentrale mit Leistung,
   Budget und je Wallbox Status, Strom und Sollwert.
 
 Hinweis: Sicherheitsrelevante Grenzwerte wie das Budget muss ein Elektriker freigeben.
 
 ## Versionshinweise
+
+### 1.4 (Build 20)
+- Auswertung: Energie je Uhrzeit (wann am Tag geladen wird).
+- Auswertung: Belegungskalender (jeder Tag einzeln), Gleichzeitigkeit der Ladepunkte und
+  Tagesverlauf in 5-Minuten-Schritten.
+- Auswertung: Lastdauerlinie und Uhrzeit, zu der das Budget erreicht wird.
+- Auswertung: Liste aller Ladevorgänge mit Energie, Ladezeit, Standzeit ohne Laden und
+  gedrosselter Zeit, dazu Verteilungen und CSV-Export.
+- Auswertung: Details je Ladepunkt zum Aufklappen (Kalender, Ladevorgänge, Verlauf).
 
 ### 1.3 (Build 19)
 - Lastmanagement: Schnellstart. Beim Ladebeginn gibt es sofort den vollen Anteil, und ein

@@ -168,6 +168,138 @@ final class EVStats
         return $g;
     }
 
+    /**
+     * Belegte Sekunden je Wochentag (0 = Mo) und Abschnitt des Tages ($slot Sekunden, Standard 5 Minuten), lokale Uhrzeit.
+     * @return array [7][86400 / $slot] Sekunden
+     */
+    public static function SlotSeconds(array $intervals, int $slot = 300): array
+    {
+        $n = intdiv(86400, $slot);
+        $g = array_fill(0, 7, array_fill(0, $n, 0));
+        foreach ($intervals as $iv) {
+            $a = $iv[0];
+            $b = $iv[1];
+            while ($a < $b) {
+                $mo = (int) date('n', $a);
+                $dd = (int) date('j', $a);
+                $yy = (int) date('Y', $a);
+                $i = min($n - 1, intdiv((int) date('G', $a) * 3600 + (int) date('i', $a) * 60 + (int) date('s', $a), $slot));
+                $next = mktime(0, 0, ($i + 1) * $slot, $mo, $dd, $yy);   // Wanduhrzeit, auch an Tagen mit Zeitumstellung
+                if ($next <= $a) {
+                    $next = $a + $slot;
+                }
+                $end = min($b, $next);
+                $g[(int) date('N', $a) - 1][$i] += $end - $a;
+                $a = $end;
+            }
+        }
+        return $g;
+    }
+
+    /**
+     * Sekunden je Kalendertag und Stunde, lokale Zeit.
+     * @return array [Tagesbeginn => [24] Sekunden]
+     */
+    public static function DayHourSeconds(array $intervals): array
+    {
+        $g = [];
+        foreach ($intervals as $iv) {
+            $a = $iv[0];
+            $b = $iv[1];
+            while ($a < $b) {
+                $h = (int) date('G', $a);
+                $next = mktime($h + 1, 0, 0, (int) date('n', $a), (int) date('j', $a), (int) date('Y', $a));
+                if ($next <= $a) {
+                    $next = $a + 3600;
+                }
+                $end = min($b, $next);
+                $d = EVPeriod::Day0($a);
+                if (!isset($g[$d])) {
+                    $g[$d] = array_fill(0, 24, 0);
+                }
+                $g[$d][$h] += $end - $a;
+                $a = $end;
+            }
+        }
+        return $g;
+    }
+
+    /** Schnittmenge zweier aufsteigender Intervall-Listen, Ergebnis [[start, ende], …] */
+    public static function Intersect(array $x, array $y): array
+    {
+        $out = [];
+        $i = 0;
+        $j = 0;
+        while ($i < count($x) && $j < count($y)) {
+            $a = max($x[$i][0], $y[$j][0]);
+            $b = min($x[$i][1], $y[$j][1]);
+            if ($b > $a) {
+                $out[] = [$a, $b];
+            }
+            if ($x[$i][1] < $y[$j][1]) {
+                $i++;
+            } else {
+                $j++;
+            }
+        }
+        return $out;
+    }
+
+    /** Vereinigung aufsteigend sortiert und zusammengefasst, [[start, ende], …] */
+    public static function Union(array ...$lists): array
+    {
+        $all = [];
+        foreach ($lists as $l) {
+            foreach ($l as $iv) {
+                $all[] = [$iv[0], $iv[1]];
+            }
+        }
+        usort($all, function ($a, $b) {
+            return $a[0] <=> $b[0];
+        });
+        return self::Merge($all, 0);
+    }
+
+    /**
+     * Gleichzeitigkeit: Sekunden, in denen genau k Ladepunkte gleichzeitig belegt waren (k = 0 … Anzahl),
+     * rund um die Uhr und in den Geschäftszeiten (Mo–Fr, $hFrom bis $hTo Uhr), innerhalb [$from, $to).
+     * @param array $lists je Ladepunkt seine Intervalle
+     * @return array ['all' => [k => Sekunden], 'biz' => [k => Sekunden]]
+     */
+    public static function Concurrency(array $lists, int $from, int $to, int $hFrom, int $hTo): array
+    {
+        $n = count($lists);
+        $all = array_fill(0, $n + 1, 0);
+        $biz = array_fill(0, $n + 1, 0);
+        if ($to <= $from) {
+            return ['all' => $all, 'biz' => $biz];
+        }
+        $ev = [$from => 0, $to => 0];
+        foreach ($lists as $l) {
+            foreach ($l as $iv) {
+                $a = max($from, $iv[0]);
+                $b = min($to, $iv[1]);
+                if ($b > $a) {
+                    $ev[$a] = ($ev[$a] ?? 0) + 1;
+                    $ev[$b] = ($ev[$b] ?? 0) - 1;
+                }
+            }
+        }
+        ksort($ev);
+        $k = 0;
+        $prev = null;
+        foreach ($ev as $t => $d) {
+            if ($prev !== null && $t > $prev) {
+                $kk = max(0, min($n, $k));
+                $all[$kk] += $t - $prev;
+                $biz[$kk] += self::BizWindowSeconds($prev, $t, $hFrom, $hTo);
+            }
+            $k += $d;
+            $prev = $t;
+        }
+        return ['all' => $all, 'biz' => $biz];
+    }
+
     /** Belegte Sekunden innerhalb der Geschäftszeiten (Mo–Fr, $hFrom bis $hTo Uhr) */
     public static function BizSeconds(array $hourSeconds, int $hFrom, int $hTo): int
     {

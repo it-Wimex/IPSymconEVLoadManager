@@ -287,15 +287,19 @@ namespace Sim {
             $all = S()['logged'][$var] ?? [];
             return $all ? [['TimeStamp' => $all[0]['TimeStamp'], 'Avg' => 0.0]] : [];
         }
-        if ($span !== 1) {
-            throw new Exception('nur Tages- und Jahresaggregation nachgebaut');
+        if ($span !== 1 && $span !== 0) {
+            throw new Exception('nur Stunden-, Tages- und Jahresaggregation nachgebaut');
         }
+        $bucket = function ($t) use ($span) {
+            return $span === 0 ? mktime((int) date('G', $t), 0, 0, (int) date('n', $t), (int) date('j', $t), (int) date('Y', $t))
+                : mktime(0, 0, 0, (int) date('n', $t), (int) date('j', $t), (int) date('Y', $t));
+        };
         $all = S()['logged'][$var] ?? [];
         $counter = (S()['aggtype'][$var] ?? 0) === 1;
         $days = [];
         $prev = null;
         foreach ($all as $x) {
-            $d = mktime(0, 0, 0, (int) date('n', $x['TimeStamp']), (int) date('j', $x['TimeStamp']), (int) date('Y', $x['TimeStamp']));
+            $d = $bucket($x['TimeStamp']);
             $v = (float) $x['Value'];
             if ($counter && !empty(S()['ignoreZeros'][$var]) && $v <= 0 && $prev !== null) {
                 continue;
@@ -315,8 +319,8 @@ namespace Sim {
         }
         $out = [];
         foreach ($days as $d => $r) {
-            if ($d >= mktime(0, 0, 0, (int) date('n', $start), (int) date('j', $start), (int) date('Y', $start)) && $d <= $end) {
-                $out[] = $r + ['TimeStamp' => $d, 'Max' => $r['Avg'], 'Min' => 0.0, 'Duration' => 86400];
+            if ($d >= $bucket($start) && $d <= $end) {
+                $out[] = $r + ['TimeStamp' => $d, 'Max' => $r['Avg'], 'Min' => 0.0, 'Duration' => $span === 0 ? 3600 : 86400];
             }
         }
         return array_reverse($out);

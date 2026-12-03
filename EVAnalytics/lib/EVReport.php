@@ -81,12 +81,12 @@ final class EVReport
         return $o;
     }
 
-    private static function inScope(array $p, array $sc): bool
+    public static function inScope(array $p, array $sc): bool
     {
         return $sc['level'] === 'all' || ($p['site'] === $sc['site'] && ($sc['level'] === 'site' || $p['saeule'] === $sc['saeule']));
     }
 
-    private static function saeuleOf(array $meta, string $site, string $id): ?array
+    public static function saeuleOf(array $meta, string $site, string $id): ?array
     {
         foreach ($meta[$site]['saeulen'] ?? [] as $sa) {
             if ($sa['id'] === $id) {
@@ -99,7 +99,7 @@ final class EVReport
     // ------------------------------------------------------------------ Bausteine
 
     /** Energie je Tag eines Ladepunkts, nur Tage mit Daten */
-    private static function energyDays($reader, array $p, int $from, int $to): array
+    public static function energyDays($reader, array $p, int $from, int $to): array
     {
         $a = max($from, EVPeriod::Day0(max(1, $p['histSince'])));
         return $to > $a ? $reader->DailyEnergy((int) $p['varE'], $a, $to) : [];
@@ -109,7 +109,7 @@ final class EVReport
      * Belegt-Intervalle (bzw. Lädt-Intervalle mit $var = 'varL') eines Ladepunkts im Zeitraum,
      * begrenzt auf die Zeit mit eigenen Daten. Beide nutzen dasselbe Zeitfenster.
      */
-    private static function intervals($reader, array $p, int $from, int $to, string $var = 'varB'): array
+    public static function intervals($reader, array $p, int $from, int $to, string $var = 'varB'): array
     {
         $a = max($from, $p['detailSince']);
         if ($p['detailSince'] <= 0 || $to <= $a || empty($p[$var])) {
@@ -120,7 +120,7 @@ final class EVReport
         return [$iv, $a, $to];
     }
 
-    private static function bucketOf(array $buckets, int $ts): ?int
+    public static function bucketOf(array $buckets, int $ts): ?int
     {
         foreach ($buckets as $i => $b) {
             if ($ts >= $b['s'] && $ts < $b['e']) {
@@ -131,7 +131,7 @@ final class EVReport
     }
 
     /** Zeiten am Limit (zusammengefasst) im Zeitraum; null ohne Variable oder Limit */
-    private static function limitIntervals($reader, int $varX, int $detailSince, int $from, int $to): ?array
+    public static function limitIntervals($reader, int $varX, int $detailSince, int $from, int $to): ?array
     {
         if ($varX <= 0 || $detailSince <= 0) {
             return null;
@@ -192,6 +192,7 @@ final class EVReport
         $bizLoad = 0;
         $bizWinL = 0;
         $detailDaySet = [];
+        $perPt = [];   // je Ladepunkt mit Details: Belegt- und Lädt-Intervalle, Beobachtungszeit
         foreach ($pts as $k => $p) {
             $g = $groupOf($p);
             $a = ['kwh' => 0.0, 'kwhDetail' => 0.0, 'ses' => 0, 'busy' => 0, 'obs' => 0, 'load' => 0, 'lobs' => 0];
@@ -212,6 +213,7 @@ final class EVReport
             if ($to > $from) {
                 $a['obs'] = $to - $from;
                 $a['busy'] = EVStats::Seconds($iv);
+                $perPt[$k] = ['iv' => $iv, 'ivL' => null, 'from' => $from, 'to' => $to];
                 foreach (EVStats::Starts($iv) as $st) {
                     $a['ses']++;
                     $i = self::bucketOf($P['buckets'], $st);
@@ -234,6 +236,7 @@ final class EVReport
                 $bizWin += $win;
                 if (!empty($p['varL'])) {
                     [$ivL] = self::intervals($reader, $p, $P['start'], $end, 'varL');
+                    $perPt[$k]['ivL'] = $ivL;
                     $hasLoad = true;
                     $a['load'] = EVStats::Seconds($ivL);
                     $a['lobs'] = $a['obs'];
@@ -279,10 +282,13 @@ final class EVReport
             $peaks[] = ['x' => $b['x'], 't' => $b['t'], 's' => $b['s'], 'kw' => null, 'pct' => null, 'site' => null, 'at' => null, 'day' => null,
                 'limitDays' => 0, 'limitSec' => null, 'days' => 0];
         }
+        $limitBy = [];   // Zeiten am Limit für „zu welcher Uhrzeit“: je Standort (alle) bzw. die Auswahl
         if ($sc['level'] === 'all') {
             $sitePeaks = [];
             $bestRatio = -1.0;
+            $siteIdx = -1;
             foreach ($meta as $sk => $s) {
+                $siteIdx++;
                 $sp = ['key' => (string) $sk, 'name' => (string) ($s['name'] ?? $sk), 'budget' => $s['budgetKw'] ?? null, 'peak' => null, 'at' => null,
                     'day' => null, 'limitDays' => 0, 'limitSec' => null, 'days' => 0];
                 if (!empty($s['varP']) && !empty($s['detailSince'])) {
@@ -317,6 +323,9 @@ final class EVReport
                         unset($b);
                     }
                     $lim = self::limitIntervals($reader, $sp['budget'] ? (int) ($s['varX'] ?? 0) : 0, (int) $s['detailSince'], $P['start'], $end);
+                    if ($lim !== null) {
+                        $limitBy[] = ['label' => $sp['name'], 'slot' => $siteIdx, 'iv' => $lim];
+                    }
                     if ($lim !== null && $sp['peak'] !== null) {
                         $sp['limitSec'] = EVStats::Seconds($lim);
                         foreach ($peaks as $i => &$b) {
@@ -372,6 +381,9 @@ final class EVReport
                     }
                 }
                 $lim = self::limitIntervals($reader, $limitKw ? (int) $varX : 0, (int) $site['detailSince'], $P['start'], $end);
+                if ($lim !== null) {
+                    $limitBy[] = ['label' => $sc['level'] === 'site' ? (string) $site['name'] : (string) ($sa['name'] ?? ''), 'slot' => null, 'iv' => $lim];
+                }
                 if ($lim !== null && $peakDays) {
                     $limitSec = EVStats::Seconds($lim);
                     foreach ($peaks as $i => &$pk) {
@@ -420,7 +432,8 @@ final class EVReport
         } else {
             foreach ($pts as $k => $p) {
                 $label = $sc['level'] === 'site' ? $p['saeuleName'] . ' · ' . $p['name'] : $p['name'];
-                $rows[] = $row($label, '', $sum([$k]), $sc['level'] === 'site' ? 'saeule:' . $p['site'] . ':' . $p['saeule'] : null);
+                $rows[] = $row($label, '', $sum([$k]), $sc['level'] === 'site' ? 'saeule:' . $p['site'] . ':' . $p['saeule'] : null)
+                    + ['pt' => (string) $p['id'], 'saeule' => 'saeule:' . $p['site'] . ':' . $p['saeule']];
             }
         }
         $T = $sum(array_keys($pts));
@@ -446,6 +459,94 @@ final class EVReport
             }
             $grid[] = $r;
             $gridL[] = $rl;
+        }
+
+        // ---- Tagesverlauf in 5-Minuten-Schritten (gleicher Nenner wie die Heatmap)
+        $s5 = null;
+        $s5L = null;
+        foreach ($perPt as $x) {
+            $g5 = EVStats::SlotSeconds($x['iv']);
+            $s5 = $s5 === null ? $g5 : self::addGrid($s5, $g5);
+            if ($x['ivL'] !== null) {
+                $g5 = EVStats::SlotSeconds($x['ivL']);
+                $s5L = $s5L === null ? $g5 : self::addGrid($s5L, $g5);
+            }
+        }
+        $grid5 = null;
+        $grid5L = null;
+        if ($s5 !== null) {
+            for ($w = 0; $w < 7; $w++) {
+                foreach ($s5[$w] as $i => $sec) {
+                    $grid5[$w][$i] = $heatDays[$w] > 0 ? round($sec / ($heatDays[$w] * 300), 3) : null;
+                    if ($s5L !== null) {
+                        $grid5L[$w][$i] = $heatDays[$w] > 0 ? round($s5L[$w][$i] / ($heatDays[$w] * 300), 3) : null;
+                    }
+                }
+            }
+        }
+
+        // ---- Gleichzeitigkeit: je Standort (alle), Standort gesamt und je Säule (Standort) bzw. die Säule
+        $simul = [];
+        $groupsC = [];
+        if ($sc['level'] === 'all') {
+            foreach ($meta as $sk => $s) {
+                $groupsC[] = [(string) ($s['name'] ?? $sk), function ($p) use ($sk) {
+                    return $p['site'] === (string) $sk;
+                }];
+            }
+        } else {
+            $nSa = count($site['saeulen'] ?? []);
+            if ($sc['level'] === 'site' || $nSa === 0) {
+                $groupsC[] = [(string) $site['name'] . ($sc['level'] === 'site' && $nSa > 1 ? ' gesamt' : ''), function ($p) {
+                    return true;
+                }];
+            }
+            if ($sc['level'] === 'site' && $nSa > 1 || $sc['level'] === 'saeule') {
+                foreach ($site['saeulen'] as $s2) {
+                    if ($sc['level'] === 'saeule' && $s2['id'] !== $sc['saeule']) {
+                        continue;
+                    }
+                    $groupsC[] = [(string) ($s2['name'] ?? $s2['id']), function ($p) use ($s2) {
+                        return $p['saeule'] === (string) $s2['id'];
+                    }];
+                }
+            }
+        }
+        foreach ($groupsC as [$label, $f]) {
+            $lb = [];
+            $ll = [];
+            $from = PHP_INT_MAX;
+            $to = 0;
+            $allL = true;
+            foreach ($perPt as $k => $x) {
+                if (!$f($pts[$k])) {
+                    continue;
+                }
+                $lb[] = $x['iv'];
+                $allL = $allL && $x['ivL'] !== null;
+                $ll[] = $x['ivL'] ?? [];
+                $from = min($from, $x['from']);
+                $to = max($to, $x['to']);
+            }
+            if (!$lb) {
+                continue;
+            }
+            $cb = EVStats::Concurrency($lb, $from, $to, $biz['from'], $biz['to']);
+            $cl = $allL ? EVStats::Concurrency($ll, $from, $to, $biz['from'], $biz['to']) : null;
+            $simul[] = ['label' => $label, 'n' => count($lb), 'b' => $cb['all'], 'bb' => $cb['biz'],
+                'l' => $cl ? $cl['all'] : null, 'lb' => $cl ? $cl['biz'] : null];
+        }
+
+        // ---- Zu welcher Uhrzeit das Limit erreicht wird: Sekunden je Stunde des Tages
+        $limitHours = [];
+        foreach ($limitBy as $x) {
+            $h24 = array_fill(0, 24, 0);
+            foreach (EVStats::HourSeconds($x['iv']) as $row) {
+                foreach ($row as $h => $sec) {
+                    $h24[$h] += $sec;
+                }
+            }
+            $limitHours[] = ['label' => $x['label'], 'slot' => $x['slot'], 'h' => $h24];
         }
 
         $crumbs = [['l' => 'Alle Standorte', 'v' => 'all']];
@@ -478,10 +579,80 @@ final class EVReport
                 'detailDays' => $peakDays
             ],
             'energy' => $energy, 'peaks' => $peaks, 'sitePeaks' => $sitePeaks,
-            'heat' => ['grid' => $grid, 'gridL' => $hasLoad ? $gridL : null, 'days' => count($detailDaySet)],
+            'heat' => ['grid' => $grid, 'gridL' => $hasLoad ? $gridL : null, 'days' => count($detailDaySet),
+                'grid5' => $grid5, 'gridL5' => $hasLoad ? $grid5L : null],
+            'cal' => self::Calendar(array_values($perPt), $P, $end),
+            'simul' => $simul, 'limitHours' => ['days' => count($detailDaySet), 'by' => $limitHours],
             'rows' => $rows, 'scopeOptions' => self::ScopeOptions($meta),
             'source' => ['histStart' => $histStart, 'setup' => $setup]
         ];
+    }
+
+    private static function addGrid(array $a, array $b): array
+    {
+        foreach ($b as $w => $row) {
+            foreach ($row as $i => $v) {
+                $a[$w][$i] += $v;
+            }
+        }
+        return $a;
+    }
+
+    /**
+     * Belegungskalender: je Tag des Zeitraums der Anteil belegt bzw. aktiv geladen (über alle Ladepunkte mit Details),
+     * in der Wochen- und Monatsansicht zusätzlich je Stunde. null = an diesem Tag/zu dieser Stunde keine Daten.
+     * @param array $perPt Liste ['iv' => Belegt-Intervalle, 'ivL' => Lädt-Intervalle|null, 'from', 'to']
+     */
+    public static function Calendar(array $perPt, array $P, int $end): array
+    {
+        $hours = $P['unit'] === 'Tag';
+        $sb = [];
+        $sl = [];
+        $ob = [];
+        $ol = [];
+        $add = function (array &$acc, array $g) {
+            foreach ($g as $d => $row) {
+                if (!isset($acc[$d])) {
+                    $acc[$d] = array_fill(0, 24, 0);
+                }
+                foreach ($row as $h => $v) {
+                    $acc[$d][$h] += $v;
+                }
+            }
+        };
+        $hasL = false;
+        foreach ($perPt as $x) {
+            $obs = EVStats::DayHourSeconds([[$x['from'], $x['to']]]);
+            $add($sb, EVStats::DayHourSeconds($x['iv']));
+            $add($ob, $obs);
+            if ($x['ivL'] !== null) {
+                $hasL = true;
+                $add($sl, EVStats::DayHourSeconds($x['ivL']));
+                $add($ol, $obs);
+            }
+        }
+        $share = function ($v, $o) {
+            return $o > 0 ? round(min(1, $v / $o), 3) : null;
+        };
+        $days = [];
+        for ($d = $P['start']; $d < $P['end'] && $d < $end; $d = EVPeriod::AddDays($d, 1)) {
+            $o = isset($ob[$d]) ? array_sum($ob[$d]) : 0;
+            $oL = isset($ol[$d]) ? array_sum($ol[$d]) : 0;
+            $x = ['s' => $d, 'b' => $share(isset($sb[$d]) ? array_sum($sb[$d]) : 0, $o),
+                'l' => $hasL ? $share(isset($sl[$d]) ? array_sum($sl[$d]) : 0, $oL) : null];
+            if ($hours) {
+                $x['h'] = [];
+                $x['hl'] = $hasL ? [] : null;
+                for ($h = 0; $h < 24; $h++) {
+                    $x['h'][] = $share($sb[$d][$h] ?? 0, $ob[$d][$h] ?? 0);
+                    if ($hasL) {
+                        $x['hl'][] = $share($sl[$d][$h] ?? 0, $ol[$d][$h] ?? 0);
+                    }
+                }
+            }
+            $days[] = $x;
+        }
+        return ['hours' => $hours, 'load' => $hasL, 'days' => $days];
     }
 
     // ------------------------------------------------------------------ Lastverlauf eines Tages
@@ -731,7 +902,19 @@ final class EVReport
             return preg_match('/[;"\r\n]/', $s) ? '"' . str_replace('"', '""', $s) . '"' : $s;
         };
         $L = [];
-        if ($mode === 'summen') {
+        if ($mode === 'vorgaenge') {
+            $res = EVDetail::Sessions($meta, $reader, $type, $off, $scopeStr, $now, null, PHP_INT_MAX);
+            $f0 = function ($sec) {
+                return $sec === null ? '' : (string) (int) round($sec / 60);
+            };
+            $L[] = 'Standort;Säule;Ladepunkt;Beginn;Ende;Energie kWh;Standzeit h;Lädt h;Steht ohne Laden h;Am Budget beim Laden min';
+            foreach (array_reverse($res['list']) as $x) {
+                $L[] = implode(';', [$esc($x['siteName']), $esc($x['saeuleName']), $esc($x['name']), date('d.m.Y H:i', $x['s']),
+                    $x['e'] === null ? 'läuft' : date('d.m.Y H:i', $x['e']), $f2($x['kwh']),
+                    $f2((($x['e'] ?? $now) - $x['s']) / 3600), $x['load'] === null ? '' : $f2($x['load'] / 3600),
+                    $x['idle'] === null ? '' : $f2($x['idle'] / 3600), $f0($x['thr'])]);
+            }
+        } elseif ($mode === 'summen') {
             $L[] = 'Standort;Säule;Ladepunkt;Von;Bis;Energie kWh;Ladevorgänge;Ø kWh je Vorgang;Ø Dauer h;Belegt h;Auslastung %;Lädt aktiv h;Aktiv geladen %';
             foreach ($pts as $p) {
                 $kwh = array_sum(self::energyDays($reader, $p, $P['start'], $end));

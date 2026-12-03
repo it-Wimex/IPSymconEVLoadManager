@@ -11,6 +11,7 @@ date_default_timezone_set('Europe/Berlin');
 require __DIR__ . '/../EVAnalytics/lib/EVPeriod.php';
 require __DIR__ . '/../EVAnalytics/lib/EVStats.php';
 require __DIR__ . '/../EVAnalytics/lib/EVReport.php';
+require __DIR__ . '/../EVAnalytics/lib/EVDetail.php';
 require __DIR__ . '/fixtures.php';
 
 $biz = ['from' => 7, 'to' => 18];
@@ -24,6 +25,19 @@ foreach (EVPeriod::TYPES as $type) {
             if (!$d['canPrev']) {
                 continue 2;
             }
+        }
+    }
+}
+// Teile, die die Kachel bei Bedarf holt
+$extra = [];
+foreach ($views as $k => $d) {
+    [$type, $off, $sc] = explode('|', $k, 3);
+    $extra['hours|' . $k] = EVDetail::Hours($meta, $r, $type, (int) $off, $sc, $now);
+    $extra['duration|' . $k] = EVDetail::Duration($meta, $r, $type, (int) $off, $sc, $now);
+    $extra['sessions|' . $k] = EVDetail::Sessions($meta, $r, $type, (int) $off, $sc, $now);
+    foreach ($d['rows'] as $row) {
+        if (!empty($row['pt'])) {
+            $extra['point|' . $k . '|' . $row['pt']] = EVDetail::Point($meta, $r, $type, (int) $off, $sc, $now, $row['pt']);
         }
     }
 }
@@ -43,6 +57,7 @@ $tile = EVTile::Compose(__DIR__ . '/../EVAnalytics', EVTile::SWITCHABLE, json_en
 $stub = '<script>
 var EV_VIEWS = ' . json_encode($views) . ';
 var EV_DAYS = ' . json_encode($days) . ';
+var EV_EXTRA = ' . json_encode($extra) . ';
 // #v2=1&tab=power&scope2=site:ADF&bar2=1 öffnet die neue Ansicht (für Bildschirmfotos)
 (function () { var h = decodeURIComponent(location.hash.slice(1)), o = {}; h.split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); });
   try { localStorage.setItem("evaw-layout-12345", o.v2 === "1" ? "1" : "0"); } catch (e) { }
@@ -50,6 +65,7 @@ var EV_DAYS = ' . json_encode($days) . ';
   window.addEventListener("load", function () {
     function step2() {
       if (o.tab) { var t = document.querySelector("#v2_tabs button[data-t=\"" + o.tab + "\"]"); if (t) t.click(); }
+      if (o.click) setTimeout(function () { o.click.split(",").forEach(function (q, i) { setTimeout(function () { var el = document.querySelector(q); if (el) el.dispatchEvent(new MouseEvent("click", { bubbles: true })); }, i * 400); }); }, 400);
       if (o.bar2 != null) setTimeout(function () { var hs = document.querySelectorAll("#v2_body .v2-card .hit:not(.nc)"), el = hs[+o.bar2]; if (el) el.dispatchEvent(new MouseEvent("click", { bubbles: true })); }, 300);
     }
     if (o.scope2) { var s = document.getElementById("v2_scope"); s.value = o.scope2; s.dispatchEvent(new Event("change")); setTimeout(step2, 400); } else setTimeout(step2, 100);
@@ -76,6 +92,9 @@ function requestAction(ident, value) {
       handleMessage(JSON.stringify({ ev: "report", cid: "fremde-kachel", data: EV_VIEWS["jahr|0|all"] }));   // muss ignoriert werden
     } else if (ident === "Day") {
       handleMessage(JSON.stringify({ ev: "day", cid: v.cid, data: EV_DAYS[v.scope + "|" + v.day] || null }));
+    } else if (["Hours", "Duration", "Sessions", "Point"].indexOf(ident) >= 0) {
+      var k = ident.toLowerCase() + "|" + v.type + "|" + v.off + "|" + v.scope + (ident === "Point" ? "|" + v.pt : "");
+      handleMessage(JSON.stringify({ ev: ident.toLowerCase(), cid: v.cid, data: EV_EXTRA[k] || null }));
     } else if (ident === "Csv") {
       handleMessage({ ev: "csv", cid: v.cid, url: "#csv-" + v.mode, lines: 42 });
     }

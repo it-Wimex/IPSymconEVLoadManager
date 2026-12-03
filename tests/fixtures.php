@@ -52,6 +52,30 @@ final class StubReader
         }));
     }
 
+    /** Energie je Stunde: fest vorgegeben ($hourly) oder die Tagesenergie gleichmäßig auf 8–10 Uhr verteilt */
+    public $hourly = [];   // varE => [Stundenbeginn => kWh]
+
+    public function HourlyEnergy(int $v, int $from, int $to): array
+    {
+        $out = [];
+        if (isset($this->hourly[$v])) {
+            $src = $this->hourly[$v];
+        } else {
+            $src = [];
+            foreach ($this->energy[$v] ?? [] as $d => $kwh) {
+                $src[$d + 8 * 3600] = $kwh / 2;
+                $src[$d + 9 * 3600] = $kwh / 2;
+            }
+        }
+        foreach ($src as $t => $kwh) {
+            if ($t >= $from - 3599 && $t < $to) {
+                $out[$t] = $kwh;
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
     public function StateBefore(int $v, int $ts): bool
     {
         $s = false;
@@ -83,6 +107,7 @@ for ($d = mktime(0, 0, 0, 1, 1, 2025); $d <= EVPeriod::Day0($now); $d = EVPeriod
     $r->energy[102][$d] = 5.0;
     if ($d >= mktime(0, 0, 0, 10, 5, 2026)) {
         $r->energy[111][$d] = 20.0;
+        $r->hourly[111][$d + 9 * 3600] = 20.0;   // lädt 9–9.30 Uhr
         $r->max[511][$d] = 10.0;
     }
     if ($d >= mktime(0, 0, 0, 10, 1, 2026)) {
