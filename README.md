@@ -127,7 +127,10 @@ eine Saeule.
 - Als Adresse genuegt die Connect-Adresse der Zentrale bzw. `http://IP:3777`, der Pfad wird
   ergaenzt. Weiterleitungen (z. B. http auf https) verfolgt der Datensammler nicht, er meldet sie.
 - Ein neuer Zaehler wird nach seinem ersten Wert einmal neu aggregiert, damit der Sprung von 0 auf
-  den Zaehlerstand nicht als Energie des ersten Tages zaehlt.
+  den Zaehlerstand nicht als Energie des ersten Tages zaehlt. Vorher wird die 0, die Symcon beim
+  Anlegen ins Archiv schreibt, geloescht: „Nullwerte ignorieren“ greift nur zwischen zwei Staenden,
+  eine 0 ganz vorne zaehlt Symcon sonst auch nach einer Neuaggregation als Startwert. Das gilt
+  auch fuer den Knopf „Zaehlervariablen neu aggregieren“ (repariert bestehende Zaehler).
 - Live-Kachel fuer die Startseite der Zentrale: Instanz „EV Standort live“ anlegen, EV Auswertung
   und Standort waehlen. Zeigt Leistung, Budget und je Wallbox Status, Strom, Sollwert und Energie
   der Sitzung, nur Anzeige. Die Auswertung aktualisiert die Kachel bei jeder Lieferung; kommt

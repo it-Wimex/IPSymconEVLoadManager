@@ -187,6 +187,9 @@ $eVar = $sites['BDF']['saeulen'][0]['points'][0]['varE'];
 $logged = S()['logged'][$eVar];
 check('Zähler: erster Wert aus der Zeit mit falschem Schlüssel', $logged[0]['TimeStamp'] < $S + 9 * 3600, true);
 check('Zähler: Energie 3 h × 11,04 kW', end($logged)['Value'] - $logged[0]['Value'], 3 * 11.04, 0.25);
+check('Zähler: 0 vom Anlegen vor dem ersten Stand gelöscht', (float) $logged[0]['Value'] > 0, true);
+$aggE = array_sum(array_column(AC_GetAggregatedValues(0, $eVar, 1, 0, S()['now'], 0), 'Avg'));
+check('Tagesenergie ohne Sprung 0 → Zählerstand (500 kWh)', $aggE, 3 * 11.04, 0.25);
 $live = json_decode(S()['attr'][$evaw]['Live'], true)['BDF'];
 check('Live-Stand per WebHook', $live['points'][0]['mode'], 'bereit');
 // ---------------- Kachel „EV Standort live“ in der Zentrale
@@ -210,6 +213,30 @@ IPS_SetProperty($sl, 'Site', 'XYZ');
 IPS_ApplyChanges($sl);
 check('Live-Kachel: unbekannter Standort', S()['status'][$sl], 201);
 check('Live-Kachel: Standortauswahl aus der Auswertung', array_column(json_decode(S()['mods'][$sl]->GetConfigurationForm(), true)['elements'][2]['options'], 'value'), ['', 'BDF', 'XYZ']);
+// ---------------- zweite Wallbox kommt dazu, ihr erster Wert ist frisch (die 0 vom Anlegen steht ganz vorne)
+$st2 = newVar(3, 'B2', $evlm, 'Status 2');
+$cur2 = [newVar(2, 0.0, $evlm, 'L1 2'), newVar(2, 0.0, $evlm, 'L2 2'), newVar(2, 0.0, $evlm, 'L3 2')];
+$meter2 = newVar(2, 1307.5, $evlm, 'Zähler 2');
+$cps = json_decode(IPS_GetProperty($evlm, 'ChargePoints'), true);
+$cps[] = ['Name' => 'rechts', 'Group' => 'Saeule 1', 'MaxA' => 32, 'StateVar' => $st2, 'CurL1' => $cur2[0], 'CurL2' => $cur2[1], 'CurL3' => $cur2[2],
+    'SetVar' => 0, 'EnergyVar' => $meter2, 'Prio' => false];
+IPS_SetProperty($evlm, 'ChargePoints', json_encode($cps));
+for ($i = 0; $i < 20; $i++) {
+    S()['now'] += 30;
+    foreach (array_merge([$st, $st2, $meter, $meter2], $cur, $cur2) as $v) {
+        SetValue($v, GetValue($v));   // Quelle frisch halten
+        S()['vars'][$v]['u'] = S()['now'];
+    }
+    $mD->Sample();
+    if (S()['now'] % 60 === 0) {
+        $mW->Housekeeping();
+    }
+}
+$sites = json_decode(S()['attr'][$evaw]['Sites'], true);
+$e2 = $sites['BDF']['saeulen'][0]['points'][1]['varE'] ?? 0;
+check('Zweite Wallbox: Zähler angelegt, erster Stand im Archiv', $e2 && end(S()['logged'][$e2])['Value'] == 1307.5, true);
+check('Zweite Wallbox: 0 vom Anlegen gelöscht, neu aggregiert', [S()['logged'][$e2][0]['Value'], in_array($e2, S()['reagg'] ?? [], true)], [1307.5, true]);
+check('Zweite Wallbox: Tagesenergie 0 statt Sprung auf 1307,5 kWh', array_sum(array_column(AC_GetAggregatedValues(0, $e2, 1, 0, S()['now'], 0), 'Avg')), 0.0, 0.01);
 check('Neuer Zähler nach dem ersten Wert neu aggregiert, nichts mehr offen', json_decode(S()['attr'][$evaw]['Reagg'], true), []);
 check('Auswertung meldet Lieferung als angenommen', strpos(S()['attr'][$ds]['LastResult'], 'geliefert') !== false, true);
 

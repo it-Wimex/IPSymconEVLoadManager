@@ -16,6 +16,9 @@ require_once __DIR__ . '/lib/EVTile.php';
  */
 class EVAnalytics extends IPSModule
 {
+    /** Zähler, die in dieser Lieferung ihren ersten echten Stand bekommen */
+    private $firstCounters = [];
+
     private const ARCHIVE_GUID = '{43192F0B-135B-4CE7-A0A7-1475603F3060}';
     private const HOOK = '/hook/evauswertung';
     private const LATE = 180;          // aelter als 3 min = nachgereicht, mit echtem Zeitstempel ins Archiv
@@ -205,6 +208,15 @@ class EVAnalytics extends IPSModule
         if ($late) {
             $this->AddLate($late);
         }
+        if ($this->firstCounters) {
+            // erster Stand nach der 0 vom Anlegen: neu aggregieren, sobald er im Archiv steht (DropLeadingZeros)
+            $todo = $this->ReadJson('Reagg');
+            foreach ($this->firstCounters as $var) {
+                $todo[(string) $var] = $todo[(string) $var] ?? -$now;
+            }
+            $this->WriteJson('Reagg', $todo);
+            $this->firstCounters = [];
+        }
         if (!empty($in['live']) && is_array($in['live'])) {
             $live = $this->ReadJson('Live');
             $live[$site] = $in['live'] + ['received' => $now];
@@ -358,6 +370,9 @@ class EVAnalytics extends IPSModule
                 if (!is_array($v)) {
                     continue;
                 }
+                if ($fresh && $v[0] !== null && (float) $v[0] > 0 && (float) GetValue($p['varE']) == 0.0) {
+                    $this->firstCounters[] = (int) $p['varE'];   // erster echter Zählerstand
+                }
                 $put($p['varE'], $v[0] === null ? null : (float) $v[0]);
                 $put($p['varB'], (bool) $v[1]);
                 $put($p['varP'], (float) $v[2]);
@@ -458,6 +473,7 @@ class EVAnalytics extends IPSModule
                 continue;
             }
             if (time() - abs((int) $since) >= 120 && $started < 2) {
+                $this->DropLeadingZeros($ac, (int) $var);
                 AC_ReAggregateVariable($ac, (int) $var);
                 $started++;
             } else {
@@ -474,6 +490,44 @@ class EVAnalytics extends IPSModule
             }
         }
         $this->WriteJson('CsvTokens', $tokens);
+    }
+
+    /**
+     * Zähler: Nullwerte vor dem ersten echten Zählerstand löschen. Beim Anlegen landet der Anfangswert 0 im
+     * Archiv. „Nullwerte ignorieren“ greift nur zwischen zwei Ständen; steht die 0 ganz vorne, zählt Symcon
+     * den Sprung 0 → Zählerstand als Verbrauch, auch nach einer Neuaggregation. Rückgabe: gelöschte Werte.
+     */
+    private function DropLeadingZeros(int $ac, int $var): int
+    {
+        if ((int) @AC_GetAggregationType($ac, $var) !== 1) {
+            return 0;
+        }
+        // ältester Wert: Zeitstempel des ersten Jahres der Aggregation
+        $years = @AC_GetAggregatedValues($ac, $var, 4, 0, time(), 0);
+        if (!is_array($years) || !$years) {
+            return 0;
+        }
+        $first = (int) min(array_column($years, 'TimeStamp'));
+        $rows = @AC_GetLoggedValues($ac, $var, $first, $first + 86400, 0);
+        if (!is_array($rows)) {
+            return 0;
+        }
+        usort($rows, function ($a, $b) {
+            return $a['TimeStamp'] <=> $b['TimeStamp'];
+        });
+        $from = null;
+        foreach ($rows as $r) {
+            if ((float) $r['Value'] != 0.0) {
+                if ($from === null) {
+                    return 0;   // beginnt mit einem echten Stand
+                }
+                $n = (int) @AC_DeleteVariableData($ac, $var, $from, (int) $r['TimeStamp'] - 1);
+                $this->SendDebug('Zähler', $var . ': ' . $n . ' Nullwert(e) vor dem ersten Zählerstand gelöscht', 0);
+                return $n;
+            }
+            $from = $from ?? (int) $r['TimeStamp'];
+        }
+        return 0;   // noch kein echter Stand, später erneut
     }
 
     /** Bestand auf den aktuellen Aufbau bringen: "Lädt aktiv" (ab 1.2), "am Budget" je Standort und Säule (ab 1.3) */
@@ -815,8 +869,8 @@ class EVAnalytics extends IPSModule
                 AC_SetLoggingStatus($ac, $id, true);
                 AC_SetAggregationType($ac, $id, $aggregation);
                 if ($aggregation === 1) {
-                    // Beim Anlegen landet der Anfangswert 0 im Archiv; ohne diese Einstellung zählte
-                    // der Sprung 0 → Zählerstand als Verbrauch
+                    // Beim Anlegen landet der Anfangswert 0 im Archiv. Diese Einstellung hilft nur gegen Nullen
+                    // zwischen zwei Ständen; die 0 ganz vorne löscht DropLeadingZeros nach dem ersten Stand
                     AC_SetCounterIgnoreZeros($ac, $id, true);
                 }
                 IPS_ApplyChanges($ac);

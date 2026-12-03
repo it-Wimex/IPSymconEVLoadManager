@@ -222,7 +222,14 @@ namespace Sim {
     function AC_GetCounterIgnoreZeros($ac, $var) { return !empty(S()['ignoreZeros'][$var]); }
     function AC_GetLoggingStatus($ac, $var) { return !empty(S()['logging'][$var]); }
     function AC_SetAggregationType($ac, $var, $t) { S()['aggtype'][$var] = $t; return true; }
-    function AC_ReAggregateVariable($ac, $var) { return true; }
+    function AC_ReAggregateVariable($ac, $var) { S()['reagg'][] = $var; return true; }
+    function AC_GetAggregationType($ac, $var) { return S()['aggtype'][$var] ?? 0; }
+    function AC_DeleteVariableData($ac, $var, $start, $end)
+    {
+        $n = count(S()['logged'][$var] ?? []);
+        S()['logged'][$var] = array_values(array_filter(S()['logged'][$var] ?? [], function ($x) use ($start, $end) { return $x['TimeStamp'] < $start || $x['TimeStamp'] > $end; }));
+        return $n - count(S()['logged'][$var]);
+    }
     function AC_AddLoggedValues($ac, $var, $rows)
     {
         foreach ($rows as $r) {
@@ -240,8 +247,13 @@ namespace Sim {
     }
     function AC_GetAggregatedValues($ac, $var, $span, $start, $end, $limit)
     {
+        if ($span === 4) {
+            // Jahr: nur der Zeitstempel des ersten Werts wird gebraucht
+            $all = S()['logged'][$var] ?? [];
+            return $all ? [['TimeStamp' => $all[0]['TimeStamp'], 'Avg' => 0.0]] : [];
+        }
         if ($span !== 1) {
-            throw new Exception('nur Tagesaggregation nachgebaut');
+            throw new Exception('nur Tages- und Jahresaggregation nachgebaut');
         }
         $all = S()['logged'][$var] ?? [];
         $counter = (S()['aggtype'][$var] ?? 0) === 1;
@@ -250,7 +262,7 @@ namespace Sim {
         foreach ($all as $x) {
             $d = mktime(0, 0, 0, (int) date('n', $x['TimeStamp']), (int) date('j', $x['TimeStamp']), (int) date('Y', $x['TimeStamp']));
             $v = (float) $x['Value'];
-            if ($counter && !empty(S()['ignoreZeros'][$var]) && $v <= 0) {
+            if ($counter && !empty(S()['ignoreZeros'][$var]) && $v <= 0 && $prev !== null) {
                 continue;
             }
             if ($counter) {
