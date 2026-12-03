@@ -2,9 +2,14 @@
 
 Dynamisches Lastmanagement (Water-Filling) fuer mehrere Ladepunkte in IP-Symcon,
 mit eigener Kachel-Visualisierung fuer Gesamtbudget und jeden einzelnen Ladepunkt.
+Dazu kommen EV Datensammler und EV Auswertung (Energie, Belegung, Lastspitzen und
+Lastverlauf ueber mehrere Standorte, CSV-Export) sowie EV Standort live (Live-Kachel
+entfernter Standorte in der Zentrale).
 
 Herstellerneutral: das Modul liest vorhandene Symcon-Variablen (z. B. deine
 Alfen-Modbus-Variablen) und schreibt die Sollwerte per `RequestAction` zurueck.
+
+Store-Texte und Versionshinweise: [STORE.md](STORE.md).
 
 ## Struktur
 ```
