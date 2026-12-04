@@ -349,7 +349,7 @@
             var kp = [
                 { l: 'Energie geladen', v: kwh(k.kwh), u: 'kWh', go: 'energy', t: 'Summe der Zählerstände aller Ladepunkte im Zeitraum',
                     s: chg == null ? 'kein Vergleichszeitraum' : '<span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + (chg >= 0 ? '▲ +' : '▼ ') + NF0.format(chg * 100) + ' %</span> ' + esc(k.cmpText) },
-                { l: 'Ladevorgänge', v: k.ses == null ? '–' : NF0.format(k.ses), u: '', go: 'ses', t: 'Ein Ladevorgang = vom Anstecken bis zum Abstecken',
+                { l: 'Ladevorgänge', v: k.ses == null ? '–' : NF0.format(k.ses), u: '', go: 'ses', t: 'Ein Ladevorgang = vom Anstecken bis zum Abstecken (bis 5 Minuten „frei“ zählen nicht als Abstecken)',
                     s: k.ses == null ? noDetail(d) : k.ses ? 'Ø <b>' + kwh(k.avgKwh) + ' kWh</b> · Ø Standzeit <b>' + durH(k.avgDur) + '</b>' : 'keine im Zeitraum' },
                 { l: 'Auslastung Mo–Fr ' + d.biz.from + '–' + d.biz.to + ' Uhr', v: k.bizOcc == null ? '–' : NF0.format(k.bizOcc * 100), u: k.bizOcc == null ? '' : '%', go: 'occ', t: 'Belegt = Fahrzeug angesteckt. Aktiv geladen = Status „Lädt“ und mindestens 0,1 kW.',
                     bar: k.bizOcc == null ? null : [k.bizLoad || 0, Math.max(0, k.bizOcc - (k.bizLoad || 0))],

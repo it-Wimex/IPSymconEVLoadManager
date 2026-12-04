@@ -195,7 +195,7 @@ final class EVDetail
                 continue;
             }
             $qEnd = min($now, $P['end'] + self::FOLLOW);
-            $iv = EVStats::Intervals($reader->Logged((int) $p['varB'], $a, $qEnd), $reader->StateBefore((int) $p['varB'], $a), $a, $qEnd);
+            $iv = EVReport::occupied($reader, (int) $p['varB'], $a, $qEnd);
             $ivL = empty($p['varL']) ? null
                 : EVStats::Intervals($reader->Logged((int) $p['varL'], $a, $qEnd), $reader->StateBefore((int) $p['varL'], $a), $a, $qEnd);
             $hasLoad = $hasLoad || $ivL !== null;

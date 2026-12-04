@@ -142,7 +142,9 @@ eine Saeule.
     (Ø Minuten am Budget je Stunde des Tages, bei allen Standorten je Standort gestapelt).
   - Ladevorgaenge: **Liste** der neuesten 200 Vorgaenge im Zeitraum (Beginn, Ende, Energie, Standzeit,
     laedt, steht ohne Laden, gedrosselt) und Verteilungen von Ankunft, Energie und Standzeit. Ein Vorgang
-    reicht vom Anstecken bis zum Abstecken und zaehlt zu dem Zeitraum, in dem er beginnt. Die Energie kommt
+    reicht vom Anstecken bis zum Abstecken und zaehlt zu dem Zeitraum, in dem er beginnt. Ist der Ladepunkt
+    hoechstens 5 Minuten „frei“, gilt das nicht als Abstecken (`EVReport::SES_GAP`): Alfen meldet beim
+    Lade-Ende kurz den Status E, sonst wurde ein Vorgang ueber Nacht zu zwei Vorgaengen. Die Energie kommt
     aus dem Zaehlerzuwachs je Stunde, verteilt nach der Ladezeit in dieser Stunde. „Gedrosselt“ = Minuten,
     in denen der Standort am Budget oder die Saeule am Limit war, waehrend dieser Ladepunkt geladen hat.
     Alle Vorgaenge gibt es im Export „Ladevorgaenge“.

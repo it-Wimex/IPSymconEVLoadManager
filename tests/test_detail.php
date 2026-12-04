@@ -76,3 +76,18 @@ check('Ladepunkt: Kalender mit Stunden', $p['cal']['hours'], true);
 check('Ladepunkt: 1.10. 8–9 Uhr belegt', $p['cal']['days'][0]['h'][8], 1.0);
 check('Ladepunkt: nur seine Vorgänge', [$p['ses']['total'], count(array_unique(array_column($p['ses']['list'], 'pt')))], [14, 1]);
 check('Ladepunkt: unbekannt', EVDetail::Point($meta, $r, 'monat', 0, 'all', $now, 'XYZ'), null);
+
+// ---- Ladevorgang über Nacht: Box meldet beim Lade-Ende eine Minute "frei" (Baasdorf 3./4.12.)
+$o = new StubReader();
+$t0 = mktime(17, 0, 0, 12, 3, 2026);
+$tb = mktime(2, 23, 0, 12, 4, 2026);
+$o->logs[900] = [['TimeStamp' => $t0, 'Value' => true], ['TimeStamp' => $tb, 'Value' => false], ['TimeStamp' => $tb + 60, 'Value' => true],
+    ['TimeStamp' => mktime(10, 7, 0, 12, 4, 2026), 'Value' => false]];
+$iv = EVReport::occupied($o, 900, mktime(0, 0, 0, 12, 1, 2026), mktime(0, 0, 0, 12, 5, 2026));
+check('Über Nacht: kurze Lücke ist kein neuer Vorgang', $iv, [[$t0, mktime(10, 7, 0, 12, 4, 2026), true]]);
+$iv = EVReport::occupied($o, 900, mktime(0, 0, 0, 12, 4, 2026), mktime(0, 0, 0, 12, 5, 2026));
+check('Über Nacht: Vorgang vom Vortag zählt am 4.12. nicht neu', $iv, [[mktime(0, 0, 0, 12, 4, 2026), mktime(10, 7, 0, 12, 4, 2026), false]]);
+$iv = EVReport::occupied($o, 900, $tb + 30, mktime(0, 0, 0, 12, 5, 2026));
+check('Über Nacht: Lücke kurz vor Zeitraumbeginn wird auch erkannt', $iv[0][2], false);
+$o->logs[900][2]['TimeStamp'] = $tb + 600;   // 10 Minuten frei: echtes Abstecken
+check('10 Minuten frei: zwei Vorgänge', count(EVStats::Starts(EVReport::occupied($o, 900, mktime(0, 0, 0, 12, 1, 2026), mktime(0, 0, 0, 12, 5, 2026)))), 2);

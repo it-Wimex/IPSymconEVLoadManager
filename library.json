@@ -3,8 +3,8 @@
     "author": "Nils Rudolph",
     "name": "EV Lastmanagement",
     "url": "",
-    "version": "1.4.1",
-    "build": 21,
+    "version": "1.4.2",
+    "build": 22,
     "date": 1796338800,
     "compatibility": {
         "base": "7.0"

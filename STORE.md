@@ -36,6 +36,10 @@ Hinweis: Sicherheitsrelevante Grenzwerte wie das Budget muss ein Elektriker frei
 
 ## Versionshinweise
 
+### 1.4.2 (Build 22)
+- Auswertung: Ein Ladevorgang über Nacht bleibt ein Vorgang. Meldet die Wallbox beim Lade-Ende
+  kurz „frei“ (bis 5 Minuten), zählt das nicht mehr als Abstecken. Gilt auch rückwirkend.
+
 ### 1.4.1 (Build 21)
 - Lastmanagement: Ein Auto, das weniger Strom zieht als erlaubt (z. B. 16 A bei 11 kW), löst kein
   Pendeln mehr aus. Vorher fielen die anderen Ladepunkte bei knappem Budget immer wieder kurz ab.

@@ -24,6 +24,7 @@ final class EVReport
 {
     public const LIMIT_HIT = 0.985;   // ab diesem Anteil am Limit gilt die Leistung als "am Budget"
     public const MERGE_GAP = 120;     // Lücken bis 2 Minuten am Limit zählen nicht als Ende der Spitze
+    public const SES_GAP = 300;       // Belegt-Lücken bis 5 Minuten sind kein Abstecken (Alfen meldet beim Lade-Ende kurz "E")
     public const SERIES = 8;          // Zeilen mit eigener Farbe im Lastverlauf, weitere bleiben neutral (Name steht dabei)
 
     // ------------------------------------------------------------------ Auswahl
@@ -115,9 +116,31 @@ final class EVReport
         if ($p['detailSince'] <= 0 || $to <= $a || empty($p[$var])) {
             return [[], 0, 0];
         }
+        if ($var === 'varB') {
+            return [self::occupied($reader, (int) $p[$var], $a, $to), $a, $to];
+        }
         $log = $reader->Logged((int) $p[$var], $a, $to);
         $iv = EVStats::Intervals($log, $reader->StateBefore((int) $p[$var], $a), $a, $to);
         return [$iv, $a, $to];
+    }
+
+    /**
+     * Belegt-Intervalle in [$a, $to), kurze Lücken (SES_GAP) geschlossen: Ein Ladevorgang über Nacht, bei dem die Box
+     * beim Lade-Ende kurz "frei" meldete, bleibt ein Vorgang. Gelesen wird ab $a - SES_GAP, damit auch eine Lücke kurz
+     * vor dem Zeitraum erkannt wird; was davor begann, zählt wie bisher als "begann vor dem Zeitraum".
+     */
+    public static function occupied($reader, int $varB, int $a, int $to): array
+    {
+        $f = $a - self::SES_GAP;
+        $iv = EVStats::Merge(EVStats::Intervals($reader->Logged($varB, $f, $to), $reader->StateBefore($varB, $f), $f, $to), self::SES_GAP);
+        $out = [];
+        foreach ($iv as $x) {
+            if ($x[1] <= $a) {
+                continue;
+            }
+            $out[] = $x[0] < $a ? [$a, $x[1], false] : $x;
+        }
+        return $out;
     }
 
     public static function bucketOf(array $buckets, int $ts): ?int
