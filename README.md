@@ -52,7 +52,10 @@ IPSymconEVLoadManager/
   Vorrang gelten unveraendert. Was danach noch an Verzoegerung bleibt: Abfrageintervall des
   Modbus-Status (5 s empfohlen) und die Zeit, die das Auto zum Hochregeln braucht.
 - **Hysterese / Headroom:** Headroom MUSS groesser als Hysterese sein
-  (Standard 2 A / 1 A), sonst pendelt ein selbstbegrenzendes Auto.
+  (Standard 2 A / 1 A), sonst pendelt ein selbstbegrenzendes Auto. Ist + Headroom wird auf
+  ganze Ampere **aufgerundet** (seit 1.4.1). Vorher wurde abgerundet: Ein Auto, das bei 15,9 A
+  sein Maximum hat, bekam 17 A, die "will mehr"-Schwelle lag bei 16,0 A, und jeder Messwert von
+  16,0 A nahm den anderen Ladepunkten fuer eine Runde ihren Anteil weg.
 - **Watchdog Valid-Time:** wenn > 0, wird die Alfen-Valid-Time-Variable
   zyklisch aufgefrischt (Failsafe). 0 = aus.
 - **Ladepunkte (Liste):** pro Ladepunkt die Symcon-Variablen waehlen:

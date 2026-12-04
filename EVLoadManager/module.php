@@ -203,7 +203,11 @@ class EVLoadManager extends IPSModule
                     $s['need'] = $s['max'];
                 } else {
                     $wantsMore = ($s['act'] >= $s['set'] - $hyst) && ($s['set'] < $s['max'] - 0.1);
-                    $s['need'] = $wantsMore ? $s['max'] : min(max($s['act'] + $headroom, $min), $s['max']);
+                    // Ist + Headroom AUFrunden: der Sollwert ist ganzzahlig. Abgerundet blieben von 2 A Headroom
+                    // nur gut 1 A, und bei 1 A Hysterese laege die "will mehr"-Schwelle knapp ueber dem Ist.
+                    // Ein Auto, das bei 15,9 A sein Maximum hat, sprang dann mit jedem 16,0-A-Messwert auf
+                    // vollen Bedarf und nahm den anderen kurz ihren Anteil weg (Pendeln).
+                    $s['need'] = $wantsMore ? $s['max'] : min(max(ceil($s['act'] + $headroom - 0.01), $min), $s['max']);
                 }
             }
         }
@@ -307,7 +311,7 @@ class EVLoadManager extends IPSModule
         $powerTotal = 0.0;
 
         foreach ($data as $i => $s) {
-            $target = floor($s['alloc']);
+            $target = floor($s['alloc'] + 0.001);   // 17,9999 aus der Verteilung ist 18
             if ($target < $min) {
                 $target = 0.0;
             }

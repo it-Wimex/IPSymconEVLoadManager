@@ -45,7 +45,7 @@ function newVar(int $type, $value, int $parent, string $name): int
 }
 
 /** Wallbox mit zwei Sockets, je Auto: Status, Ströme L1-L3, Sollwert (Reg 1210), Zähler */
-function setup(bool $fast): array
+function setup(bool $fast, float $budget = 32.0, float $cap = 32.0): array
 {
     S()['now'] = mktime(8, 0, 0, 12, 3, 2026);
     $dev = obj(1, 'Alfen', 0);
@@ -59,9 +59,9 @@ function setup(bool $fast): array
             'CurL3' => $p['cur'][2], 'SetVar' => $p['set'], 'EnergyVar' => $p['meter'], 'Prio' => false];
     }
     $id = createInstance('{8C1F2A3B-4D5E-6071-8293-A4B5C6D7E8F9}', 'Sim\EVLoadManager', 'EV Lastmanagement', 0, [
-        'Active' => true, 'BudgetA' => 32.0, 'MinA' => 6.0, 'Hyst' => 1.0, 'Headroom' => 2.0, 'MinStep' => 1.0, 'Interval' => 15,
+        'Active' => true, 'BudgetA' => $budget, 'MinA' => 6.0, 'Hyst' => 1.0, 'Headroom' => 2.0, 'MinStep' => 1.0, 'Interval' => 15,
         'FastStart' => $fast, 'StartPhase' => 60,
-        'Groups' => json_encode([['Name' => 'Mifu 1', 'Vendor' => 'alfen', 'MaxA' => 32]]), 'ChargePoints' => json_encode($list)]);
+        'Groups' => json_encode([['Name' => 'Mifu 1', 'Vendor' => 'alfen', 'MaxA' => $cap]]), 'ChargePoints' => json_encode($list)]);
     return [$id, $cp];
 }
 
@@ -70,8 +70,10 @@ function cars(array $cp)
 {
     foreach ($cp as $p) {
         $a = GetValue($p['state']) === 'C2' ? min((float) GetValue($p['set']), $p['carMax']) : 0.0;
-        foreach ($p['cur'] as $c) {
-            SetValue($c, $a);
+        foreach ($p['cur'] as $k => $c) {
+            // jitter: Phasenströme eines selbstbegrenzenden Autos schwanken knapp unter seinem Maximum
+            $j = isset($p['jitter']) && $a >= $p['carMax'] ? $p['jitter'][$k][intdiv(S()['now'], 15) % count($p['jitter'][$k])] : $a;
+            SetValue($c, $j);
         }
     }
 }
@@ -156,6 +158,29 @@ run($id, $cp, 3);
 check('16-A-Auto: im Anlauf voller Anteil', (float) GetValue($cp[0]['set']), 32.0);
 run($id, $cp, 90);
 check('16-A-Auto: nach der Anlaufzeit 18 A (Ist + Headroom)', (float) GetValue($cp[0]['set']), 18.0);
+
+// ---------------- Baasdorf 04.12.2026: Budget 48 A, Säule 64 A, rechts ein 16-A-Auto, dessen Phasen
+// zwischen 15,8 und 16,0 A schwanken. Links darf dabei nicht immer wieder auf 24 A fallen.
+[$id, $cp] = setup(true, 48.0, 64.0);
+$cp[1]['carMax'] = 16.0;
+$cp[1]['jitter'] = [[15.77, 15.79], [15.87, 15.86], [15.95, 16.0, 15.97, 15.93]];
+foreach ([1, 0] as $k) {
+    SetValue($cp[$k]['state'], 'B2');
+    run($id, $cp, 5);
+    SetValue($cp[$k]['state'], 'C2');
+    run($id, $cp, 30);
+}
+run($id, $cp, 120);
+$from = S()['now'];
+run($id, $cp, 900);
+$lo = 99.0;
+foreach (S()['writes'][$cp[0]['set']] as [$t, $v]) {
+    if ($t >= $from) {
+        $lo = min($lo, (float) $v);
+    }
+}
+check('16-A-Auto mit schwankendem Strom: links 15 min lang nie unter 30 A', $lo, 30.0);
+check('16-A-Auto mit schwankendem Strom: rechts Ist + Headroom (18 A)', (float) GetValue($cp[1]['set']), 18.0);
 
 // ---------------- Schnellstart aus: bisheriges Verhalten (erst 6 A, eine Runde später 32 A)
 [$id, $cp] = setup(false);

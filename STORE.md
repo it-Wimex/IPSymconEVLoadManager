@@ -36,6 +36,10 @@ Hinweis: Sicherheitsrelevante Grenzwerte wie das Budget muss ein Elektriker frei
 
 ## Versionshinweise
 
+### 1.4.1 (Build 21)
+- Lastmanagement: Ein Auto, das weniger Strom zieht als erlaubt (z. B. 16 A bei 11 kW), löst kein
+  Pendeln mehr aus. Vorher fielen die anderen Ladepunkte bei knappem Budget immer wieder kurz ab.
+
 ### 1.4 (Build 20)
 - Auswertung: Energie je Uhrzeit (wann am Tag geladen wird).
 - Auswertung: Belegungskalender (jeder Tag einzeln), Gleichzeitigkeit der Ladepunkte und
