@@ -36,6 +36,11 @@ Hinweis: Sicherheitsrelevante Grenzwerte wie das Budget muss ein Elektriker frei
 
 ## Versionshinweise
 
+### 1.4.3 (Build 23)
+- Lastmanagement: Freies Budget geht an die ladenden Autos bis zu ihrem Maximum. Ein Auto, das
+  nach der Anlaufzeit noch nicht voll zieht (z. B. kalter Akku), wird nicht mehr kurz auf den
+  Ist-Strom gedrosselt, wenn niemand sonst lädt.
+
 ### 1.4.2 (Build 22)
 - Auswertung: Ein Ladevorgang über Nacht bleibt ein Vorgang. Meldet die Wallbox beim Lade-Ende
   kurz „frei“ (bis 5 Minuten), zählt das nicht mehr als Abstecken. Gilt auch rückwirkend.

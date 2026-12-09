@@ -47,7 +47,10 @@ IPSymconEVLoadManager/
 - **Schnellstart** (Standard an): Beginnt ein Auto zu laden, bekommt es sofort seinen vollen
   Anteil am freien Budget statt erst den Mindeststrom und eine Runde spaeter mehr. Das gilt fuer
   die **Anlaufzeit** (Standard 60 s); danach regelt wieder der Ist-Strom (Ist + Headroom), ein
-  Auto mit weniger Strom gibt den Rest frei. Ausserdem loest jeder Statuswechsel (z. B. `B2` ->
+  Auto mit weniger Strom gibt den Rest frei, **aber nur, wenn ein anderer Ladepunkt ihn braucht**.
+  Budget, das nach der Verteilung noch frei ist, bekommen alle ladenden Punkte bis zu ihrem Maximum
+  (seit 1.4.3). Ein Auto, das allein laedt und nach der Anlaufzeit noch nicht voll zieht (kalter
+  Akku), faellt so nicht mehr kurz auf Ist + 2 A. Ausserdem loest jeder Statuswechsel (z. B. `B2` ->
   `C2`) nach 1 s eine Regelrunde aus, statt auf den Timer zu warten. Budget, Saeulenlimit und
   Vorrang gelten unveraendert. Was danach noch an Verzoegerung bleibt: Abfrageintervall des
   Modbus-Status (5 s empfohlen) und die Zeit, die das Auto zum Hochregeln braucht.

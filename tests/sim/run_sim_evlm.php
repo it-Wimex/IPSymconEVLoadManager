@@ -69,7 +69,8 @@ function setup(bool $fast, float $budget = 32.0, float $cap = 32.0): array
 function cars(array $cp)
 {
     foreach ($cp as $p) {
-        $a = GetValue($p['state']) === 'C2' ? min((float) GetValue($p['set']), $p['carMax']) : 0.0;
+        $carMax = isset($p['slowUntil']) && S()['now'] < $p['slowUntil'] ? $p['slowA'] : $p['carMax'];   // z. B. kalter Akku
+        $a = GetValue($p['state']) === 'C2' ? min((float) GetValue($p['set']), $carMax) : 0.0;
         foreach ($p['cur'] as $k => $c) {
             // jitter: Phasenströme eines selbstbegrenzenden Autos schwanken knapp unter seinem Maximum
             $j = isset($p['jitter']) && $a >= $p['carMax'] ? $p['jitter'][$k][intdiv(S()['now'], 15) % count($p['jitter'][$k])] : $a;
@@ -157,7 +158,29 @@ SetValue($cp[0]['state'], 'C2');
 run($id, $cp, 3);
 check('16-A-Auto: im Anlauf voller Anteil', (float) GetValue($cp[0]['set']), 32.0);
 run($id, $cp, 90);
-check('16-A-Auto: nach der Anlaufzeit 18 A (Ist + Headroom)', (float) GetValue($cp[0]['set']), 18.0);
+check('16-A-Auto allein: behält das freie Budget (32 A)', (float) GetValue($cp[0]['set']), 32.0);
+
+// Auto, das in der ersten Minute nur 14 A zieht (Baasdorf 09.12.: 6 → 14 → 16 → 32 A), allein an der Säule:
+// Der Sollwert darf nach der Anlaufzeit nicht auf Ist + Headroom fallen, solange niemand sonst Budget braucht.
+SetValue($cp[0]['state'], 'A');
+run($id, $cp, 20);
+$cp[0]['carMax'] = 32.0;
+SetValue($cp[0]['state'], 'B2');
+run($id, $cp, 5);
+$start = S()['now'];
+$cp[0]['slowUntil'] = $start + 80;
+$cp[0]['slowA'] = 14.0;
+SetValue($cp[0]['state'], 'C2');
+run($id, $cp, 150);
+$lo = 99.0;
+foreach (S()['writes'][$cp[0]['set']] as [$t, $v]) {
+    if ($t >= $start + 2) {
+        $lo = min($lo, (float) $v);
+    }
+}
+check('Langsam hochfahrendes Auto allein: Sollwert bleibt 32 A', $lo, 32.0);
+check('Langsam hochfahrendes Auto allein: zieht danach 32 A', (float) GetValue($cp[0]['cur'][0]), 32.0);
+unset($cp[0]['slowUntil']);
 
 // ---------------- Baasdorf 04.12.2026: Budget 48 A, Säule 64 A, rechts ein 16-A-Auto, dessen Phasen
 // zwischen 15,8 und 16,0 A schwanken. Links darf dabei nicht immer wieder auf 24 A fallen.

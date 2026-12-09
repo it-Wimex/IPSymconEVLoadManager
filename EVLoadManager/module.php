@@ -263,15 +263,18 @@ class EVLoadManager extends IPSModule
                 }
             }
 
-            // 2) Rest verteilen - erst die Vorrang-Gruppe voll, dann der Rest
-            foreach ([$partPrio, $partNorm] as $tier) {
+            // 2) Rest verteilen - erst die Vorrang-Gruppe voll, dann der Rest.
+            // 3) Was danach noch frei ist, bekommen alle ladenden Punkte bis zu ihrem Maximum. Ist + Headroom gibt nur
+            //    dann Budget ab, wenn es jemand anderes braucht. Sonst fiel ein Auto, das nach der Anlaufzeit noch nicht
+            //    voll zog (kalter Akku, langsames Hochfahren), ohne Grund auf Ist + 2 A und erst eine Runde spaeter zurueck.
+            foreach ([[$partPrio, 'need'], [$partNorm, 'need'], [$partAll, 'max']] as [$tier, $upTo]) {
                 while ($globalRem > 0.01) {
                     $hungry = [];
                     foreach ($tier as $i) {
                         if (!$data[$i]['active']) {
                             continue;
                         }
-                        if ($data[$i]['alloc'] >= $data[$i]['need'] - 0.01) {
+                        if ($data[$i]['alloc'] >= $data[$i][$upTo] - 0.01) {
                             continue;
                         }
                         $g = $data[$i]['group'];
@@ -288,7 +291,7 @@ class EVLoadManager extends IPSModule
                     foreach ($hungry as $i) {
                         $g = $data[$i]['group'];
                         $gr = ($g !== '' && isset($groupRem[$g])) ? $groupRem[$g] : self::INF;
-                        $give = min($share, $data[$i]['need'] - $data[$i]['alloc'], $gr);
+                        $give = min($share, $data[$i][$upTo] - $data[$i]['alloc'], $gr);
                         if ($give > 0.01) {
                             $data[$i]['alloc'] += $give;
                             $globalRem -= $give;
