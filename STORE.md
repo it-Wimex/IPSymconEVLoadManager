@@ -36,6 +36,11 @@ Hinweis: Sicherheitsrelevante Grenzwerte wie das Budget muss ein Elektriker frei
 
 ## Versionshinweise
 
+### 1.4.4 (Build 24)
+- Datensammler: Ist die Zentrale nicht erreichbar, wird nicht mehr alle paar Sekunden neu
+  gesendet, sondern mit wachsender Pause (1 bis 10 Minuten). Die Daten bleiben gepuffert.
+- Datensammler: Live-Takt für neue Instanzen 60 s statt 20 s (weniger Last auf Symcon Connect).
+
 ### 1.4.3 (Build 23)
 - Lastmanagement: Freies Budget geht an die ladenden Autos bis zu ihrem Maximum. Ein Auto, das
   nach der Anlaufzeit noch nicht voll zieht (z. B. kalter Akku), wird nicht mehr kurz auf den

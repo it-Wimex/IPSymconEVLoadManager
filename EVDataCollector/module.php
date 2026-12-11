@@ -37,7 +37,7 @@ class EVDataCollector extends IPSModule
         $this->RegisterPropertyString('TargetUrl', '');    // gesetzt = Lieferung per HTTP an die Zentrale statt an Target
         $this->RegisterPropertyString('TargetKey', '');
         $this->RegisterPropertyInteger('SampleInterval', 5);
-        $this->RegisterPropertyInteger('LiveInterval', 20);
+        $this->RegisterPropertyInteger('LiveInterval', 60);   // per WebHook über Symcon Connect: nicht zu oft
         $this->RegisterPropertyInteger('OfflineAfter', 120);
 
         $this->RegisterAttributeString('IdMap', '{}');      // Schlüsselvariable → Kennung, bleibt fest
@@ -53,6 +53,8 @@ class EVDataCollector extends IPSModule
         $this->RegisterAttributeString('LastResult', '');
 
         $this->RegisterAttributeInteger('LastLive', 0);
+        $this->RegisterAttributeInteger('FailCount', 0);    // Lieferungen in Folge fehlgeschlagen
+        $this->RegisterAttributeInteger('NextTry', 0);      // vorher nicht erneut an die Zentrale senden
         $this->RegisterTimer('Sample', 0, 'EVDS_Sample($_IPS[\'TARGET\']);');
     }
 
@@ -60,6 +62,8 @@ class EVDataCollector extends IPSModule
     {
         parent::ApplyChanges();
         $this->WriteAttributeBoolean('SendMeta', true);
+        $this->WriteAttributeInteger('FailCount', 0);   // geänderte Einstellung (z. B. Adresse, Schlüssel): gleich wieder senden
+        $this->WriteAttributeInteger('NextTry', 0);
         $status = $this->CheckConfig();
         $ok = $status === 102 || $status === 204;
         $this->SetTimerInterval('Sample', $ok ? max(2, $this->ReadPropertyInteger('SampleInterval')) * 1000 : 0);
@@ -154,15 +158,39 @@ class EVDataCollector extends IPSModule
             }
         }
 
+        // Nach Fehlschlägen wartet die Lieferung (1, 2, 4 … höchstens 10 min), statt alle paar Sekunden die
+        // Zentrale anzufragen. Über Symcon Connect zählt das sonst gegen dessen Limits. Gepuffert wird weiter.
+        if ($now < $this->ReadAttributeInteger('NextTry')) {
+            return;
+        }
+
         // Statuswechsel sofort melden, sonst mit dem Live-Takt
         $last = $this->ReadJson('LastModes');
         $liveDue = $now - $this->ReadAttributeInteger('LastLive') >= max(5, $this->ReadPropertyInteger('LiveInterval'));
         if ($last !== $modes || $liveDue) {
             $this->WriteJson('LastModes', $modes);
             $this->WriteAttributeInteger('LastLive', $now);
-            $this->Deliver($this->LivePayload($data, $now));
+            $this->Backoff($this->Deliver($this->LivePayload($data, $now)), $now);
         } elseif (!empty($this->ReadOutbox())) {
-            $this->Deliver(null);
+            $this->Backoff($this->Deliver(null), $now);
+        }
+    }
+
+    /** Wartezeit nach einer fehlgeschlagenen Lieferung: 60 s, dann jeweils doppelt so lang, höchstens 10 min */
+    public static function BackoffSeconds(int $fails): int
+    {
+        return $fails <= 0 ? 0 : min(600, 60 * (2 ** min(10, $fails - 1)));
+    }
+
+    private function Backoff(bool $ok, int $now)
+    {
+        $fails = $ok ? 0 : $this->ReadAttributeInteger('FailCount') + 1;
+        if ($fails !== $this->ReadAttributeInteger('FailCount')) {
+            $this->WriteAttributeInteger('FailCount', $fails);
+        }
+        $this->WriteAttributeInteger('NextTry', $fails ? $now + self::BackoffSeconds($fails) : 0);
+        if ($fails) {
+            $this->WriteAttributeString('LastResult', $this->ReadAttributeString('LastResult') . ' – nächster Versuch ' . date('H:i:s', $now + self::BackoffSeconds($fails)));
         }
     }
 
@@ -173,7 +201,7 @@ class EVDataCollector extends IPSModule
             $now = time();
             $data = $this->ReadSource($now);
             if ($data !== null) {
-                $this->Deliver($this->LivePayload($data, $now));
+                $this->Backoff($this->Deliver($this->LivePayload($data, $now)), $now);
             }
         });
     }

@@ -72,7 +72,9 @@ $mW = S()['mods'][$evaw];
 // Netz: Anfrage an den WebHook der Zentrale weiterreichen wie der Symcon-Webserver
 $requests = [];
 S()['net'] = true;
+S()['tries'] = 0;
 S()['http'] = function (string $url, array $o) use ($mW, &$requests) {
+    S()['tries']++;
     if (!S()['net']) {
         return false;
     }
@@ -113,6 +115,8 @@ $props = ['SiteCode' => 'BDF', 'SiteName' => 'Baasdorf', 'Source' => 'evlm', 'EV
     'TargetUrl' => 'http://zentrale', 'TargetKey' => 'zu-kurz'];   // nur die Adresse, der Pfad wird ergänzt
 $ds = createInstance('{2BA54478-7D6D-155B-129D-20033B7D3C81}', 'Sim\EVDataCollector', 'EV Datensammler BDF', 0, $props);
 $mD = S()['mods'][$ds];
+check('Wartezeit nach Fehlschlägen: 0, 1, 2, 4, 8, 10, 10 min', array_map(['Sim\\EVDataCollector', 'BackoffSeconds'], [0, 1, 2, 3, 4, 5, 9]),
+    [0, 60, 120, 240, 480, 600, 600]);
 check('Adresse: Pfad wird ergänzt', [EVDataCollector::IngestUrl('https://abc.ipmagic.de'), EVDataCollector::IngestUrl('https://abc.ipmagic.de/'),
     EVDataCollector::IngestUrl('http://10.0.0.5:3777/hook/evauswertung'), EVDataCollector::IngestUrl(' https://abc.ipmagic.de/hook/evauswertung/ingest '), EVDataCollector::IngestUrl('')],
     ['https://abc.ipmagic.de/hook/evauswertung/ingest', 'https://abc.ipmagic.de/hook/evauswertung/ingest', 'http://10.0.0.5:3777/hook/evauswertung/ingest',
@@ -148,6 +152,7 @@ for ($t = $S + 8 * 3600; $t < $S + 12 * 3600; $t += 30) {
     S()['now'] = $t;
     if ($t === $S + 9 * 3600) {
         S()['net'] = false;
+        $tries0 = S()['tries'];
     }
     if ($t === $S + 10 * 3600) {
         S()['net'] = true;
@@ -170,6 +175,9 @@ for ($t = $S + 8 * 3600; $t < $S + 12 * 3600; $t += 30) {
     }
     if ($t === $S + 10 * 3600 - 30) {
         check('Ohne Netz: Grund im Datensammler', strpos(S()['attr'][$ds]['LastResult'], 'Zentrale nicht erreichbar') !== false, true);
+        // ohne Wartezeit wären es 120 Versuche (alle 30 s); mit 1, 2, 4, 8, dann 10 min höchstens 10
+        check('Ohne Netz: höchstens 10 Versuche in der Stunde', S()['tries'] - $tries0 <= 10, true);
+        check('Ohne Netz: nächster Versuch steht im Datensammler', strpos(S()['attr'][$ds]['LastResult'], 'nächster Versuch') !== false, true);
     }
     if ($t % 60 === 0) {
         $mW->Housekeeping();

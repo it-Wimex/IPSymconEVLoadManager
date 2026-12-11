@@ -165,6 +165,13 @@ eine Saeule.
 - Im Datensammler unter „Lieferung an einen zentralen Symcon“ Adresse und Schluessel eintragen,
   dann geht die Lieferung per POST an `/hook/evauswertung/ingest` der Zentrale statt an eine
   EV Auswertung auf demselben Symcon. Puffer und Nachlieferung bleiben gleich.
+- Ist die Zentrale nicht erreichbar, wartet der Datensammler vor dem naechsten Versuch 1, 2, 4, 8,
+  dann jeweils 10 Minuten (seit 1.4.4, vorher bei jeder Abfrage alle paar Sekunden). Eine geaenderte
+  Einstellung oder „Live-Stand senden“ versucht es sofort. Der Live-Takt steht neu auf 60 s
+  (bestehende Instanzen behalten ihren Wert).
+- **Symcon Connect hat ein festes Limit von 100 Neuverbindungen am Tag** (seit Symcon 7.0, nicht
+  einstellbar, Ruecksetzen nach 24 h oder per Neustart). Wenn der Standort die Zentrale ueber das
+  Firmennetz erreicht, besser `http://IP:3777` statt der Connect-Adresse eintragen.
 - In der EV Auswertung unter „Entfernte Standorte“ je Kuerzel einen Schluessel freigeben
   (Kopf `X-EV-Key`). Ein Schluessel gilt nur fuer sein Kuerzel.
 - Als Adresse genuegt die Connect-Adresse der Zentrale bzw. `http://IP:3777`, der Pfad wird
